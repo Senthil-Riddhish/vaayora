@@ -1,0 +1,95 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  secrets:
+    name: Secret scan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: gitleaks
+        run: |
+          docker run --rm -v "$PWD:/repo" zricethezav/gitleaks:v8.30.1 \
+            git /repo --redact --no-banner
+
+  backend:
+    name: Backend (lint, types, tests, audit)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - name: Skip until backend exists
+        id: exists
+        working-directory: .
+        run: echo "present=$([ -f backend/pyproject.toml ] && echo yes || echo no)" >> "$GITHUB_OUTPUT"
+      - uses: astral-sh/setup-uv@v5
+        if: steps.exists.outputs.present == 'yes'
+        with:
+          python-version: "3.12"
+      - name: Install
+        if: steps.exists.outputs.present == 'yes'
+        run: uv venv && uv pip install -r requirements.txt -r requirements-dev.txt
+      - name: Ruff
+        if: steps.exists.outputs.present == 'yes'
+        run: uv run ruff check . && uv run ruff format --check .
+      - name: Mypy
+        if: steps.exists.outputs.present == 'yes'
+        run: uv run mypy --strict app/
+      - name: Tests
+        if: steps.exists.outputs.present == 'yes'
+        run: uv run pytest -q --cov=app --cov-fail-under=85
+      - name: Dependency audit
+        if: steps.exists.outputs.present == 'yes'
+        run: uv run pip-audit -r requirements.txt
+
+  frontend:
+    name: Frontend (lint, types, tests, build)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - name: Skip until frontend exists
+        id: exists
+        working-directory: .
+        run: echo "present=$([ -f frontend/package.json ] && echo yes || echo no)" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@v4
+        if: steps.exists.outputs.present == 'yes'
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install
+        if: steps.exists.outputs.present == 'yes'
+        run: npm ci
+      - name: Lint
+        if: steps.exists.outputs.present == 'yes'
+        run: npm run lint
+      - name: Types
+        if: steps.exists.outputs.present == 'yes'
+        run: npm run typecheck
+      - name: Tests
+        if: steps.exists.outputs.present == 'yes'
+        run: npm test -- --run
+      - name: Build
+        if: steps.exists.outputs.present == 'yes'
+        run: npm run build
+      - name: Dependency audit
+        if: steps.exists.outputs.present == 'yes'
+        run: npm audit --omit=dev --audit-level=high

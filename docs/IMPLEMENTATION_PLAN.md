@@ -1,0 +1,413 @@
+# IMPLEMENTATION_PLAN.md — Working Prototype
+
+**Status: DRAFT — awaiting approval.** No code is written until the user writes "PROCEED"
+(`docs/WORKFLOW.md` §0). Product rules: `CLAUDE.md`. Quality gates: `docs/WORKFLOW.md` §5.
+
+---
+
+## 1. Scope
+
+### Agreed decisions (from clarification, 2026-11-26)
+
+| Topic | Decision |
+|---|---|
+| Prototype scope | **Core demo**: live + forecast AQI dashboard, family members, per-member daily plan, chat (LLM + template fallback), impact cards |
+| Auth | Supabase email login; family data per user; consent screen before health fields |
+| Location | Browser GPS; if denied → city search (Open-Meteo geocoding); default Delhi NCR |
+| Design | `frontend/DESIGN-airbnb.md` **exactly as written**, including Rausch `#ff385c` accent |
+| Layout priority | **Desktop-first**, responsive down to mobile with the design's breakpoints |
+| Chat | Own page, full reply with a typing indicator (no streaming) |
+| Language | **English is the default.** A language selector in the top bar switches to **Hindi**; then *all* UI text **and chat replies** are in Hindi. Choice is remembered |
+| Workflow | Approval rules in `docs/WORKFLOW.md` §0 |
+| Platform name | **Vaayora** (Hindi: वायोरा) — top bar, page titles, emails, docs |
+| Logo | `frontend/LogoImage.png` (886 × 886, transparent): teal leaf/air mark stacked above the "Vaayora" wordmark. Original kept untouched; in P1 I make trimmed copies in `frontend/public/brand/`: **mark only** (top bar, next to "Vaayora" text, and favicon) and **full stacked logo** (Landing hero, Login card) |
+| Accent | Rausch `#ff385c` as designed; teal appears only in the logo |
+| Tooling | Claude installs `uv`, `gitleaks`, `pre-commit` via Homebrew; Python 3.12 via `uv` (system Python untouched) |
+| Git | `git init` + private GitHub repo via `gh`; one branch + PR per phase; Claude commits at phase end after your OK |
+| Sign-up email | Confirmation **off** during development (you toggle it in Supabase); back **on** before going live |
+
+### In the prototype
+Dashboard · Family profiles · Daily plan per member · Chat · Impact cards · Login + consent +
+onboarding · Settings (location, delete account) · `DELETE /me` · English/Hindi language switch.
+
+### Language behaviour
+- Default language is **English** for every new visitor.
+- The **language selector** (`English | हिन्दी`) sits in the top bar on every page, including Login.
+- Selecting Hindi switches **everything**: nav, pages, buttons, forms, errors, AQI categories,
+  daily plans, impact cards, disclaimers, and **chat replies** (LLM and template answers).
+- Switching back to English restores English everywhere, instantly, without reloading.
+- The choice is saved in the browser (before login) and in the user's profile (after login).
+- Numbers stay in standard digits (e.g. "AQI 312"); units are translated ("µg/m³" stays, labels change).
+- Chat accepts questions typed in English, Hindi or Hinglish; the **reply language follows the
+  selector**, not the language of the question.
+
+### Not in the prototype (later phases, unchanged from CLAUDE.md)
+RAG · symptom check-ins & trends · purifier timing · cleanest route / map ·
+GRAP card · SOS · deployment to Render/Vercel and the daily snapshot job · Ollama.
+
+---
+
+## 2. Architecture
+
+```
+┌──────────────────────── Browser (React SPA, Vite) ───────────────────────┐
+│ Pages ─ components ─ React Query cache ─ lib/api.ts ─ lib/supabase.ts    │
+└──────────┬─────────────────────────────────────────────┬─────────────────┘
+           │ 1. sign in (email)                          │ 2. REST + JSON
+           ▼                                             │    Authorization: Bearer <JWT>
+   ┌──────────────┐                                      ▼
+   │ Supabase Auth│◄─── JWKS (verify JWT) ──── ┌───────────────────────────┐
+   └──────────────┘                            │  FastAPI backend          │
+                                               │  api/ routers             │
+                                               │   ├─ orchestrator/ (chat) │
+                                               │   ├─ compute/  (pure)     │
+                                               │   ├─ tools/    (HTTP I/O) │──► Open-Meteo AQ + weather + geocoding
+                                               │   ├─ llm/      (gateway)  │──► OpenAQ v3
+                                               │   └─ db/       (asyncpg)  │──► Groq → Gemini → OpenRouter → template
+                                               └────────────┬──────────────┘
+                                                            ▼
+                                               Supabase Postgres (session pooler)
+```
+
+How the two sides interact
+- The frontend talks to Supabase **only for authentication** (sign up, sign in, session refresh).
+  It never reads or writes app tables directly.
+- Every data request goes to FastAPI with the Supabase access token. The backend verifies it
+  against Supabase's JWKS and takes `user_id` from the token.
+- The backend connects to Postgres with `DATABASE_URL`. That role **bypasses RLS**, so every
+  query is scoped by `family_id` derived from the token in the repository layer. RLS is still
+  enabled on all tables as defence-in-depth (it blocks any direct anon-key access).
+- All numbers (AQI, risk, exposure, impact) are computed in `compute/`; the LLM only phrases.
+
+---
+
+## 3. File structure
+
+Estimated **~105 new files** (≈ 50 backend incl. tests, ≈ 45 frontend incl. tests, ≈ 10 root/tooling).
+Existing files are kept as they are; only the ones marked *modify* change.
+
+### 3.1 Root / tooling (~10)
+| File | Purpose |
+|---|---|
+| `.claude/hooks/format_on_save.py` | *new* — ruff/prettier after edits (fixes the current hook error) |
+| `.claude/hooks/protect_secrets.py` | *modify* — only block commands that read/write `.env`, not ones that merely mention it |
+| `scripts/check_env.py` | *new* — shows which env vars are set (names only) |
+| `scripts/migrate.py` | *new* — applies SQL migrations in order, tracks them in `schema_migrations` |
+| `.pre-commit-config.yaml` | *new* — ruff, prettier, gitleaks |
+| `.github/workflows/ci.yml` | *new* — lint, types, tests, audit for both sides |
+| `CLAUDE.md` | *modify* — Hindi "later", routers in `app/api/`, pandas deferred (see §10) |
+| `docs/PROGRESS.md` | *modify* — tick items as phases finish |
+
+### 3.2 Backend (`backend/`, ~50)
+| Path | Purpose |
+|---|---|
+| `pyproject.toml`, `requirements.txt`, `requirements-dev.txt` | deps, ruff/mypy/pytest config |
+| `app/main.py` | app factory, CORS, security headers, router registration, lifespan (DB pool, HTTP client) |
+| `app/config.py` | pydantic-settings, reads root `.env` |
+| `app/deps.py` | dependencies: current user (JWT), DB connection, settings |
+| `app/logging.py` | structured logs with secret/PII redaction |
+| `app/errors.py` | typed errors → `{error: {code, message}}` responses |
+| `app/auth.py` | Supabase JWT verification via JWKS (cached) |
+| `app/api/health.py` | `GET /health` |
+| `app/api/geo.py` | location search |
+| `app/api/aqi.py` | current + forecast AQI |
+| `app/api/me.py` | profile, settings, consent, `DELETE /me` |
+| `app/api/members.py` | family member CRUD |
+| `app/api/plan.py` | daily plans |
+| `app/api/impact.py` | impact options + log chosen action |
+| `app/api/chat.py` | `POST /chat` |
+| `app/schemas/{common,aqi,geo,me,members,plan,impact,chat}.py` | Pydantic request/response models |
+| `app/tools/http.py` | shared `httpx.AsyncClient`, timeouts, retry/backoff, `ToolError` |
+| `app/tools/openmeteo.py` | AQ forecast (PM2.5, PM10, NO₂, SO₂, CO, O₃) + weather (wind, BLH, temp) |
+| `app/tools/geocode.py` | Open-Meteo geocoding (city search) |
+| `app/tools/openaq.py` | nearest ground station latest values |
+| `app/compute/aqi_india.py` | CPCB NAQI sub-indices + overall AQI + category |
+| `app/compute/grid.py` | lat/lon → ~0.1° grid cell (privacy + cache key) |
+| `app/compute/risk.py` | hourly risk per member (age band, conditions, activity) |
+| `app/compute/exposure.py` | dose = concentration × minutes × activity × mask factor |
+| `app/compute/daily_plan.py` | mask, school/office, best outdoor window, indoor tips, low-emission tip |
+| `app/compute/impact.py` + `emission_factors.yaml` | CO₂/PM saved, exposure avoided, everyday equivalents (cited) |
+| `app/llm/providers.yaml` | models, roles, free-tier limits |
+| `app/llm/gateway.py` | LiteLLM wrapper, routing by task, fallback chain |
+| `app/llm/quota.py`, `app/llm/circuit.py` | per-provider counters (`llm_usage`), circuit breaker |
+| `app/llm/privacy.py` | anonymise names / age / location before any cloud call |
+| `app/orchestrator/keywords.py` | fast-path intent matching (0 LLM calls) |
+| `app/orchestrator/router.py` | LLM intent → validated `IntentPlan` |
+| `app/orchestrator/planner.py`, `executor.py` | run needed tools/compute in parallel |
+| `app/orchestrator/validator.py` | stale (> 2 h), ranges, fallbacks |
+| `app/orchestrator/responder.py` | LLM phrasing from verified facts |
+| `app/orchestrator/formatter.py` | text + chart spec built from data |
+| `app/orchestrator/templates.py` | no-LLM answers |
+| `app/orchestrator/prompts/router.md`, `responder.md`, `responder_health.md` | prompt files |
+| `app/db/pool.py` | asyncpg pool |
+| `app/db/crypto.py` | Fernet encrypt/decrypt for health fields |
+| `app/db/repos/{profiles,members,cache,usage,actions}.py` | SQL per table, always scoped by family |
+| `app/db/migrations/0001_init.sql`, `0002_rls.sql` | schema + RLS policies |
+| `tests/...` (~18 files) | mirrors `app/`; `fixtures/` JSON for each API |
+
+### 3.3 Frontend (`frontend/`, ~45)
+| Path | Purpose |
+|---|---|
+| `package.json`, `vite.config.ts`, `tsconfig.json`, `tailwind.config.ts`, `eslint`/`prettier` config, `index.html` | tooling |
+| `src/main.tsx`, `src/App.tsx`, `src/routes.tsx` | entry, providers, routes (lazy pages) |
+| `src/styles/tokens.css` | CSS variables generated from `DESIGN-airbnb.md` (colors, type, radii, spacing, shadow) |
+| `src/i18n/index.ts`, `src/i18n/en.json`, `src/i18n/hi.json` | i18next setup, all UI copy in both languages; sets `<html lang>`; English fallback for any missing key |
+| `src/lib/language.tsx` | language context: read/save choice (localStorage + profile), expose `language` to API calls |
+| `src/lib/api.ts` | the only `fetch` wrapper: base URL, token, errors |
+| `src/lib/api-types.ts` | generated from backend OpenAPI |
+| `src/lib/supabase.ts`, `src/lib/auth.tsx` | Supabase client (anon key), session context, `RequireAuth` |
+| `src/lib/location.ts` | GPS → fallback search → stored preference |
+| `src/hooks/` (`useAqi`, `useForecast`, `useMembers`, `usePlans`, `useImpact`, `useChat`) | React Query hooks |
+| `src/pages/` (8) | see §4 |
+| `src/components/` (~20) | see §5 |
+| `src/test/` + `*.test.tsx` (~10) | Vitest + Testing Library + MSW + vitest-axe |
+
+---
+
+## 4. Pages & navigation
+
+Detailed screen sketches for every page: **`docs/FRONTEND_PLAN.md`**.
+
+Desktop top nav (80 px, design `top-nav`): logo left · tabs centre **Dashboard · Family · Chat ·
+Impact** (active tab = 2 px ink underline) · location pill + **language selector
+(`English | हिन्दी`)** + account menu right (Settings, Sign out). Below 744 px: logo + language
+selector + hamburger sheet. The Login page shows the same top bar with the language selector.
+
+| Route | Page | Auth | Content |
+|---|---|---|---|
+| `/` | Landing | public | Headline, city search / GPS, live AQI card, "how it helps", Sign in (signed-in users → `/dashboard`) |
+| `/login` | Login | public | Email + password sign-in / sign-up, reset link |
+| `/onboarding` | Onboarding | yes | Step 1 consent (DPDP) → step 2 location → step 3 add first member(s) |
+| `/dashboard` | Dashboard | yes | Where·When·Who search pill, current AQI, today's advice, 72 h forecast, plan per member, pollutants, impact teaser |
+| `/family` | Family | yes | Member cards, add/edit/delete member |
+| `/family/:memberId` | Member plan | yes | Full daily plan + hourly risk chart for one member |
+| `/chat` | Chat | yes | Conversation, suggested questions |
+| `/impact` | Impact | yes | Low-emission choices with exposure avoided / CO₂ saved; mark as done |
+| `/settings` | Settings | yes | Home location, language (same as top-bar selector), privacy & consent, delete account |
+| `*` | Not found | public | Link back home |
+
+Flow: `/` Landing → `/login` → first login → `/onboarding` (until consent + location + ≥ 1
+member exist) → `/dashboard`. Opening a protected page while signed out → `/login` with return path.
+
+---
+
+## 5. UI panels & components
+
+| Component | Where | Responsibility |
+|---|---|---|
+| `TopNav`, `MobileNavSheet`, `AccountMenu` | all | navigation per design |
+| `LanguageSelector` | top bar (all pages), settings | `English | हिन्दी` toggle; keyboard accessible; labelled in both scripts; updates UI instantly and saves choice |
+| `LocationSearchPill` | nav, dashboard, onboarding | GPS button + city search (design `search-bar-pill` + `search-orb`) |
+| `AqiHeroCard` | dashboard | Indian AQI number (design `rating-display` 64 px), category word + icon, source + timestamp, stale badge |
+| `PollutantGrid` | dashboard | PM2.5, PM10, NO₂, SO₂, CO, O₃ with units and dominant pollutant |
+| `WeatherStrip` | dashboard | wind, temperature, boundary-layer height (explains "why today") |
+| `HourlyForecastChart` + `ChartTableToggle` | dashboard, member plan | Recharts bars coloured by AQI category, with table view and text summary |
+| `MemberPlanCard` | dashboard, family | per member: mask, go/avoid outdoors, best window, top tip |
+| `MemberCard`, `MemberForm` (modal) | family, onboarding | name/nickname, age band, conditions (consent-gated), commute mode, outdoor minutes, mask type |
+| `DailyPlanDetail` | member plan | all plan sections + reasons + "not medical advice" line |
+| `ImpactCard`, `ImpactSummary` | impact | choice, exposure avoided (µg·h), CO₂ saved (kg), everyday equivalent, source; "I did this" |
+| `ChatThread`, `ChatMessage`, `ChatComposer`, `SuggestedQuestions`, `TypingIndicator` | chat | messages in `aria-live` region; assistant messages show sources/timestamp and optional chart |
+| `ConsentPanel` | onboarding, settings | purpose, what is stored, accept / withdraw |
+| `DeleteAccountDialog` | settings | confirm → `DELETE /me` → sign out |
+| `Button`, `IconButton`, `TextInput`, `Select`, `Modal`, `Badge`, `Card`, `Skeleton`, `ErrorState`, `EmptyState` | shared | design primitives from `DESIGN-airbnb.md` |
+
+AQI category colours (CPCB standard) are used only for AQI data; the design accent is used for CTAs.
+
+---
+
+## 6. Backend: services & API endpoints
+
+All responses are Pydantic models; errors use `{error: {code, message}}`. All routes except
+`/health`, `/geo/search` and `/aqi/current` require a valid Supabase JWT. The two public data
+routes serve the Landing page: no personal data, stricter per-IP rate limit, cached per grid cell.
+
+| Method & path | Request | Response | Notes |
+|---|---|---|---|
+| `GET /health` | — | `{status}` | no DB, < 100 ms |
+| `GET /geo/search?q=` | city text | `[{name, admin, lat, lon}]` | Open-Meteo geocoding, cached 24 h |
+| `GET /aqi/current?lat&lon` | coords | `AqiReading` | Indian AQI + category + pollutants + `source`, `observed_at`, `is_stale`; OpenAQ station if within ~10 km, else Open-Meteo |
+| `GET /aqi/forecast?lat&lon&hours=72` | coords | `[HourlyAqi]` + weather | Open-Meteo, cached 30–60 min per grid cell |
+| `GET /me` | — | profile, settings, consent status, onboarding status | |
+| `PUT /me/settings` | location, language | profile | location stored as grid cell + label |
+| `POST /me/consent` / `DELETE /me/consent` | version | status | withdrawal deletes health fields |
+| `DELETE /me` | — | 204 | wipes all user rows + Supabase auth user |
+| `GET /members` · `POST /members` · `PATCH /members/{id}` · `DELETE /members/{id}` | member fields | `Member` | conditions only accepted with consent; encrypted at rest |
+| `GET /plans/today` | — | `[MemberPlan]` | uses home location + forecast + compute |
+| `GET /plans/{member_id}` | `date?` | `MemberPlan` + hourly risk | |
+| `GET /impact/options` | `member_id?` | `[ImpactOption]` | computed from commute mode, distances, factors |
+| `POST /impact/actions` | option id | `ActionLog` | stores chosen action + computed savings |
+| `POST /chat` | `{message, history[≤4], language: "en"/"hi"}` | `{reply, facts, chart?, sources, disclaimer?, mode: "fast"/"llm"/"template", language}` | rate-limited per user; `reply` and `disclaimer` in the requested language |
+
+Language in the API
+- Structured endpoints (`/aqi`, `/plans`, `/impact`) return **codes + numbers**, not sentences
+  (e.g. `{"mask": "n95", "reason": "pm25_very_poor", "best_window": {"start": "15:00", "end": "17:00"}}`).
+  The frontend turns codes into English or Hindi text via i18n, so switching language needs no
+  new API call.
+- Only `/chat` returns prose; it takes `language` and answers in that language.
+
+Business logic placement
+- **tools/** fetch and normalise raw data (no decisions).
+- **compute/** turns data + profile into AQI, risk, exposure, plans, impact (pure, ≥ 95 % tested).
+- **api/** validates input, loads profile, calls compute/tools, returns models.
+- **orchestrator/** is used only by `/chat`.
+
+---
+
+## 7. API integration (frontend ↔ backend)
+
+- `lib/api.ts`: base URL from `VITE_API_BASE_URL`; attaches the Supabase access token; parses the
+  error envelope into a typed `ApiError`; 15 s timeout; one retry on network failure for GETs.
+- Types: `npm run gen:api` runs `openapi-typescript` against `http://localhost:8000/openapi.json`.
+- Server state via **React Query**: AQI `staleTime` 10 min, forecast 30 min, members/plans until
+  mutated (mutations invalidate `members` and `plans`).
+- 401 → refresh session once → else redirect to `/login`.
+- Every request sends `Accept-Language: en|hi`; `/chat` also sends `language` in the body.
+  Backend error messages are returned as codes and translated by the frontend.
+- Loading = skeletons; errors = `ErrorState` with retry; stale data shown with its timestamp and a
+  "stale" badge instead of disappearing.
+- Location: GPS coords are sent only to the backend, which rounds them to a grid cell before
+  storing or caching.
+
+Example flow — Dashboard load:
+`GET /me` → home grid cell → in parallel `GET /aqi/current`, `GET /aqi/forecast`, `GET /plans/today`
+→ backend: cache hit? return : fetch Open-Meteo (+ OpenAQ) concurrently → compute AQI/risk/plans →
+cache → respond.
+
+---
+
+## 8. Database & data flow
+
+Supabase Postgres, migrations in `backend/app/db/migrations/`, applied with `scripts/migrate.py`.
+
+| Table | Key columns | Notes |
+|---|---|---|
+| `profiles` | `user_id` (PK, = auth user), `home_label`, `home_grid_cell`, `language`, `consent_version`, `consent_at` | one per user |
+| `families` | `id`, `owner_user_id` | one family per user in the prototype |
+| `members` | `id`, `family_id`, `nickname`, `age_band`, `commute_mode`, `outdoor_minutes`, `mask_type` | no health data here |
+| `member_health` | `member_id` (PK), `conditions_enc` (bytea) | Fernet-encrypted, stored apart from names |
+| `env_snapshots` | `grid_cell`, `hour`, pollutants, `aqi_in`, `source` | written on fetch; unique (`grid_cell`, `hour`) |
+| `cache` | `key` (PK), `value` jsonb, `expires_at` | API response cache |
+| `actions` | `id`, `family_id`, `member_id`, `kind`, `co2_kg`, `exposure_avoided_ugh`, `created_at` | impact log |
+| `llm_usage` | `provider`, `day`, `requests`, `tokens` | quota tracker |
+| `schema_migrations` | `version`, `applied_at` | migration tracking |
+
+Deferred tables (later phases): `exposure_log`, `checkins`, `chat_memory`, `rag_chunks`.
+
+RLS enabled on every table; policies allow a user only rows where `family_id` / `user_id` is theirs.
+Indexes on all FKs and `env_snapshots(grid_cell, hour)`, `cache(expires_at)`.
+
+Module interactions: `api` → `db/repos` (scoped by family) and `compute`; `compute` never touches
+the DB; health fields are decrypted only inside the request that needs them.
+
+---
+
+## 9. AI integration
+
+```
+message ─► keywords.py ──match──► executor ─► templates/formatter ─► reply   (0 LLM calls)
+              │ no match
+              ▼
+          router (Groq small, JSON) ─► IntentPlan (Pydantic, enum intents/needs)
+              │ invalid → retry once → keyword fallback
+              ▼
+          planner/executor (tools + compute in parallel) ─► validator
+              ▼
+          is_health?  ── yes ─► privacy.py ─► Groq ─► (down) template
+                      ── no  ─► Groq ─► Gemini ─► OpenRouter :free ─► template
+              ▼
+          formatter: reply + chart spec from data + sources + disclaimer
+```
+
+- **Max 2 LLM calls** (router + responder); enforced by a call counter in tests.
+- **Intents** (prototype): `aqi_now`, `forecast`, `activity_timing`, `mask_advice`,
+  `school_office`, `indoor_tips`, `impact_choice`, `health_concern`, `explain_why`, `general`.
+- **Health detection**: intent `health_concern`, a member with stored conditions referenced, or
+  health keywords → health path (Groq or template only).
+- **Privacy**: names → "member A", ages → bands, coordinates → grid cell, before any cloud call.
+- **Prompts** in `orchestrator/prompts/*.md`; responder receives only verified facts
+  (JSON) + user question; told to use only those facts and never invent numbers.
+- **Models** come from `providers.yaml` (exact IDs copied from the Groq / AI Studio consoles at
+  implementation time). Proposed roles: Groq small model for routing, Groq large model for
+  answers, Gemini Flash as non-health backup, one OpenRouter `:free` model as last resort.
+- **Language**: the router always works in English internally (its JSON plan is
+  language-neutral); the responder prompt is told to answer in the selected language using
+  simple everyday Hindi (Devanagari) when `language = "hi"`. Template answers and the
+  "not medical advice" line exist in both languages. Keyword fast path matches English, Hindi
+  and Hinglish terms (e.g. "AQI kitna hai", "हवा कैसी है"). No extra LLM call is used for translation.
+- **History**: the client sends the last ≤ 4 turns (anonymised server-side); no server-side chat
+  memory in the prototype (summaries would need a 3rd LLM call).
+- **All providers down** → template answer built from the same facts (tested).
+
+---
+
+## 10. Dependencies & configuration
+
+Backend (Python 3.12 via `uv`)
+- Runtime: `fastapi`, `uvicorn[standard]`, `pydantic`, `pydantic-settings`, `httpx`, `tenacity`,
+  `asyncpg`, `litellm`, `pyyaml`, `cryptography`, `pyjwt[crypto]`, `slowapi` (rate limit)
+- Dev: `pytest`, `pytest-asyncio`, `pytest-cov`, `respx`, `ruff`, `mypy`, `pip-audit`, `pre-commit`
+- Deferred: `pandas`, `numpy`, `scikit-learn`, `fastembed` (not needed until trends/RAG)
+
+Frontend (Node ≥ 20)
+- Runtime: `react`, `react-dom`, `react-router-dom`, `@supabase/supabase-js`,
+  `@tanstack/react-query`, `recharts`, `i18next`, `react-i18next`, `lucide-react` (icons),
+  `@fontsource-variable/inter` (design's stated substitute for Airbnb Cereal),
+  `@fontsource-variable/noto-sans-devanagari` (Hindi text; loaded only when Hindi is selected)
+- Dev: `vite`, `typescript`, `tailwindcss`, `eslint` (+ `jsx-a11y`, `react-hooks`), `prettier`,
+  `vitest`, `@testing-library/react`, `@testing-library/user-event`, `msw`, `vitest-axe`,
+  `openapi-typescript`, `@playwright/test`
+
+Environment
+- Root `.env` (already filled): no new variables needed except **`HEALTH_DATA_ENCRYPTION_KEY`**
+  (you generate it after the backend venv exists). The Supabase JWKS URL is derived from `SUPABASE_URL`.
+- `frontend/.env.local` (to create): `VITE_API_BASE_URL`, `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`.
+
+External configuration (you do these in dashboards; I'll give exact steps)
+- Supabase → Authentication → URL configuration: Site URL `http://localhost:5173`.
+- Supabase → Authentication → Email: for development, consider turning **off** email
+  confirmation (the built-in email sender has a very low hourly limit).
+- Groq / AI Studio: copy exact model IDs for `providers.yaml`.
+
+CLAUDE.md updates needed (documentation only, on approval)
+- Routes live in `app/api/` routers instead of `main.py`.
+- pandas/numpy/scikit-learn deferred until trends.
+
+---
+
+## 11. Implementation phases & milestones
+
+Each phase: tests first → build → `/check` → review → you verify → commit → tick `PROGRESS.md`.
+I stop at the end of every phase for your OK before starting the next.
+
+| Phase | Work | Milestone you can see |
+|---|---|---|
+| **P0 Tooling** | Fix the two hooks, `check_env.py`, `uv` + Python 3.12, `git init`, pre-commit, CI skeleton, generate encryption key (you run the command) | `python3 scripts/check_env.py` all green; first commit with hooks |
+| **P1 Scaffold** | FastAPI app, config, `/health`, CORS, logging, errors. Vite + React + TS + Tailwind with design tokens, layout, `TopNav`, `LanguageSelector`, routing, i18n (en + hi), Supabase login page, `RequireAuth` | You can sign up / sign in, switch English ↔ हिन्दी, and see an empty dashboard in the design style |
+| **P2 Air data** | `tools/` (Open-Meteo, geocoding, OpenAQ), CPCB AQI compute, grid cells, cache table, `/geo`, `/aqi/*`. Dashboard: location pill, `AqiHeroCard`, `PollutantGrid`, `WeatherStrip`, forecast chart + table | Real Delhi AQI + 72 h forecast with source + timestamp |
+| **P3 Family & privacy** | Migrations + RLS, JWT verification, profiles, members CRUD, encryption, consent, `DELETE /me`. Onboarding, Family page, Settings | Add family members; delete account wipes everything |
+| **P4 Plans & impact** | `risk`, `exposure`, `daily_plan`, `impact` + emission factors; `/plans`, `/impact`. `MemberPlanCard`, Member plan page, Impact page | Per-member daily plan + impact cards from real forecast |
+| **P5 AI chat** | LLM gateway (providers.yaml, quota, circuit, privacy), orchestrator, templates (en + hi), `/chat` with `language`. Chat page | Ask "Can I take Dad for a walk this evening?" and get a best window + chart — in English, or in Hindi when हिन्दी is selected |
+| **P6 Hardening** | Accessibility pass (axe, keyboard, screen reader), Playwright smoke journey in **both languages**, check every `en.json` key exists in `hi.json`, your Hindi review, performance budgets, error/empty states, docs | **Working prototype** demo-ready locally |
+
+Each phase adds its English and Hindi text together (no "translate later" backlog); a test fails
+if a key is missing from either file.
+
+---
+
+## 12. Known deviations & risks (please confirm on approval)
+
+1. **Accent contrast**: white text on `#ff385c` is ~3.5:1 (WCAG AA needs 4.5:1 for 16 px text).
+   Per your choice we keep it; axe will flag primary buttons — I'll record it as an accepted
+   exception rather than silently change the colour.
+2. **Red accent vs AQI red**: AQI "Poor/Very Poor/Severe" also use red. I'll keep AQI meaning
+   clear with category words + icons on every AQI element.
+3. **Desktop-first**: still responsive to 320 px width as required by WORKFLOW §5.5.
+4. **Fonts**: Inter for English; Noto Sans Devanagari for Hindi (the design's font has no Hindi
+   glyphs). Hindi text may need slightly larger line-height than the design's tokens.
+4b. **Hindi translations**: I draft `hi.json`, the Hindi templates and the Hindi prompt rules;
+   you (or a native speaker) review them in P6. LLM Hindi quality depends on the Groq/Gemini model.
+5. **Backend DB role bypasses RLS**: authorization is enforced in the repository layer and tested;
+   RLS is the second line of defence.
+6. **Free-tier limits**: OpenAQ / Groq / Gemini rate limits handled by cache, quota tracker and
+   templates; Supabase email sending limit affects sign-up testing (see §10).
+7. **`docs/PLAN.md`** is still missing; this plan is based on `CLAUDE.md` and our discussion.
