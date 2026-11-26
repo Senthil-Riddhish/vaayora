@@ -1,5 +1,5 @@
 # Runs on every `git commit`. Install once: `pre-commit install`.
-# Prettier / eslint hooks are added in Phase 1 when frontend/ has node_modules.
+# Frontend hooks use frontend/node_modules (run `npm install` in frontend/ first).
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v6.0.0
@@ -25,6 +25,17 @@ repos:
 
   - repo: local
     hooks:
+      - id: prettier
+        name: prettier (frontend)
+        entry: frontend/node_modules/.bin/prettier --write --ignore-unknown
+        language: system
+        files: ^frontend/
+        exclude: ^frontend/(DESIGN-airbnb|CLAUDE)\.md$
+      - id: eslint
+        name: eslint (frontend)
+        entry: bash -c 'cd frontend && node_modules/.bin/eslint --max-warnings 0 "${@#frontend/}"' --
+        language: system
+        files: ^frontend/.*\.(ts|tsx)$
       - id: gitleaks
         name: gitleaks (secret scan of staged changes)
         entry: gitleaks git --staged --redact --no-banner

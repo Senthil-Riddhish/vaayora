@@ -50,8 +50,8 @@ and writes "PROCEED" (see WORKFLOW.md §0).
 | Database | PostgreSQL on Supabase (+ Supabase Auth, + pgvector for RAG) |
 | Cache | Postgres cache table for MVP (AQI responses, LLM quota counters). Upstash Redis optional later |
 | RAG embeddings | fastembed (small ONNX model, CPU, no key). Docs embedded once at ingest |
-| Compute | pandas, numpy, scikit-learn (per-person trend models later) |
-| Frontend | React + TypeScript (Vite), Tailwind CSS, Recharts, Leaflet + OpenStreetMap tiles |
+| Compute | Plain Python for the prototype; pandas, numpy, scikit-learn added with trends (phase 9) |
+| Frontend | React + TypeScript (Vite), Tailwind CSS v4 (tokens in `src/styles/index.css`), Recharts, Leaflet + OpenStreetMap tiles |
 | i18n | English + Hindi from day one (JSON message files) |
 | Hosting | Backend → Render (free web service). Frontend → Vercel or Netlify (free) |
 | Scheduled jobs | GitHub Actions cron (daily AQI snapshot; also keeps Supabase active) |
@@ -65,8 +65,9 @@ and writes "PROCEED" (see WORKFLOW.md §0).
 ```
 backend/
   app/
-    main.py                 # FastAPI app, routes, CORS
+    main.py                 # FastAPI app factory: CORS, security headers, errors, routers
     config.py               # settings from env (pydantic-settings)
+    api/                    # one router per resource (health, geo, aqi, me, members, plan, impact, chat)
     orchestrator/
       router.py             # intent classification -> JSON plan
       planner.py            # plan -> steps, parallel where independent
@@ -203,9 +204,9 @@ Tables: `families`, `members` (age_band, conditions[], commute_mode, devices), `
 ## Commands
 
 ```bash
-# backend
-cd backend && python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
-pip install -r requirements.txt
+# backend (Python 3.12 via uv)
+cd backend && uv venv --python 3.12 && source .venv/bin/activate
+uv pip install -r requirements.txt -r requirements-dev.txt
 uvicorn app.main:app --reload --port 8000
 pytest -q
 ruff check . && ruff format .

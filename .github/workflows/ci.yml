@@ -90,6 +90,9 @@ jobs:
       - name: Build
         if: steps.exists.outputs.present == 'yes'
         run: npm run build
+      - name: No secret keys in bundle
+        if: steps.exists.outputs.present == 'yes'
+        run: npm run check:bundle
       - name: Dependency audit
         if: steps.exists.outputs.present == 'yes'
         run: npm audit --omit=dev --audit-level=high

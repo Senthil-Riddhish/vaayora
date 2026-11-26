@@ -1,0 +1,184 @@
+@import "tailwindcss";
+
+/*
+ * Design tokens — taken from frontend/DESIGN-airbnb.md (used exactly as written).
+ * Only these tokens may be used in components; no ad-hoc colours, sizes or shadows.
+ * Font: Inter (the design's stated substitute for Airbnb Cereal); Hindi uses Noto Sans Devanagari.
+ */
+@theme {
+  /* Breakpoints from the design's responsive table */
+  --breakpoint-tablet: 744px;
+  --breakpoint-desktop: 1128px;
+  --breakpoint-wide: 1440px;
+
+  /* Colours */
+  --color-primary: #ff385c;
+  --color-primary-active: #e00b41;
+  --color-primary-disabled: #ffd1da;
+  --color-error: #c13515;
+  --color-error-hover: #b32505;
+  --color-ink: #222222;
+  --color-body: #3f3f3f;
+  --color-muted: #6a6a6a;
+  --color-muted-soft: #929292;
+  --color-hairline: #dddddd;
+  --color-hairline-soft: #ebebeb;
+  --color-border-strong: #c1c1c1;
+  --color-canvas: #ffffff;
+  --color-surface-soft: #f7f7f7;
+  --color-surface-strong: #f2f2f2;
+  --color-on-primary: #ffffff;
+  --color-legal-link: #428bff;
+  --color-scrim: #000000;
+
+  /* Typography */
+  --font-sans:
+    "Inter Variable", Circular, -apple-system, system-ui, Roboto, "Helvetica Neue", sans-serif;
+  --font-hindi: "Noto Sans Devanagari Variable", "Inter Variable", system-ui, sans-serif;
+
+  --text-rating-display: 64px;
+  --text-rating-display--line-height: 1.1;
+  --text-rating-display--letter-spacing: -1px;
+  --text-rating-display--font-weight: 700;
+
+  --text-display-xl: 28px;
+  --text-display-xl--line-height: 1.43;
+  --text-display-xl--font-weight: 700;
+
+  --text-display-lg: 22px;
+  --text-display-lg--line-height: 1.18;
+  --text-display-lg--letter-spacing: -0.44px;
+  --text-display-lg--font-weight: 500;
+
+  --text-display-md: 21px;
+  --text-display-md--line-height: 1.43;
+  --text-display-md--font-weight: 700;
+
+  --text-display-sm: 20px;
+  --text-display-sm--line-height: 1.2;
+  --text-display-sm--letter-spacing: -0.18px;
+  --text-display-sm--font-weight: 600;
+
+  --text-title-md: 16px;
+  --text-title-md--line-height: 1.25;
+  --text-title-md--font-weight: 600;
+
+  --text-title-sm: 16px;
+  --text-title-sm--line-height: 1.25;
+  --text-title-sm--font-weight: 500;
+
+  --text-body-md: 16px;
+  --text-body-md--line-height: 1.5;
+  --text-body-md--font-weight: 400;
+
+  --text-body-sm: 14px;
+  --text-body-sm--line-height: 1.43;
+  --text-body-sm--font-weight: 400;
+
+  --text-caption: 14px;
+  --text-caption--line-height: 1.29;
+  --text-caption--font-weight: 500;
+
+  --text-caption-sm: 13px;
+  --text-caption-sm--line-height: 1.23;
+  --text-caption-sm--font-weight: 400;
+
+  --text-badge: 11px;
+  --text-badge--line-height: 1.18;
+  --text-badge--font-weight: 600;
+
+  --text-micro-label: 12px;
+  --text-micro-label--line-height: 1.33;
+  --text-micro-label--font-weight: 700;
+
+  --text-button-md: 16px;
+  --text-button-md--line-height: 1.25;
+  --text-button-md--font-weight: 500;
+
+  --text-button-sm: 14px;
+  --text-button-sm--line-height: 1.29;
+  --text-button-sm--font-weight: 500;
+
+  --text-nav-link: 16px;
+  --text-nav-link--line-height: 1.25;
+  --text-nav-link--font-weight: 600;
+
+  /* Radii */
+  --radius-xs: 4px;
+  --radius-sm: 8px;
+  --radius-md: 14px;
+  --radius-lg: 20px;
+  --radius-xl: 32px;
+
+  /* Spacing tokens (base unit 4px is Tailwind's default spacing scale) */
+  --spacing-section: 64px;
+
+  /* The design's single shadow tier */
+  --shadow-float:
+    rgba(0, 0, 0, 0.02) 0 0 0 1px, rgba(0, 0, 0, 0.04) 0 2px 6px 0, rgba(0, 0, 0, 0.1) 0 4px 8px 0;
+
+  /* Content widths */
+  --container-content: 1280px;
+  --container-reading: 720px;
+}
+
+@layer base {
+  html {
+    background-color: var(--color-canvas);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  /* Devanagari needs its own font and a little more line-height than Latin. */
+  :lang(hi) {
+    font-family: var(--font-hindi);
+  }
+  html:lang(hi) body {
+    line-height: 1.6;
+  }
+  /* Every text token sets its own line-height, so raise the tokens themselves in Hindi:
+     Latin values (1.1–1.29) clip matras above/below when a heading wraps. */
+  html:lang(hi) {
+    --text-rating-display--line-height: 1.4;
+    --text-display-xl--line-height: 1.5;
+    --text-display-lg--line-height: 1.45;
+    --text-display-md--line-height: 1.5;
+    --text-display-sm--line-height: 1.45;
+    --text-title-md--line-height: 1.5;
+    --text-title-sm--line-height: 1.5;
+    --text-body-md--line-height: 1.6;
+    --text-body-sm--line-height: 1.6;
+    --text-caption--line-height: 1.5;
+    --text-caption-sm--line-height: 1.5;
+    --text-badge--line-height: 1.4;
+    --text-micro-label--line-height: 1.5;
+    --text-button-md--line-height: 1.4;
+    --text-button-sm--line-height: 1.4;
+    --text-nav-link--line-height: 1.4;
+  }
+
+  body {
+    min-height: 100dvh;
+    font-size: var(--text-body-md);
+    line-height: var(--text-body-md--line-height);
+  }
+
+  /* Visible, consistent focus ring for keyboard users (WCAG 2.4.7 / 2.4.11). */
+  :focus-visible {
+    outline: 2px solid var(--color-ink);
+    outline-offset: 2px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}

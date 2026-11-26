@@ -1,0 +1,129 @@
+{
+  "app": {
+    "name": "Vaayora",
+    "tagline": "A daily air plan for every member of your family.",
+    "homeLink": "Vaayora home"
+  },
+  "nav": {
+    "mainLabel": "Main",
+    "dashboard": "Dashboard",
+    "family": "Family",
+    "chat": "Chat",
+    "impact": "Impact",
+    "menu": "Menu"
+  },
+  "language": {
+    "label": "Language",
+    "en": "English",
+    "hi": "हिन्दी"
+  },
+  "account": {
+    "menuLabel": "Account menu",
+    "signedInAs": "Signed in as {{email}}",
+    "settings": "Settings",
+    "signOut": "Sign out",
+    "signIn": "Sign in"
+  },
+  "common": {
+    "skipToContent": "Skip to main content",
+    "loading": "Loading…",
+    "comingNext": "This section is being built."
+  },
+  "footer": {
+    "dataSources": "Air-quality data: Open-Meteo, OpenAQ and CPCB stations.",
+    "notMedicalAdvice": "Vaayora gives guidance, not medical advice.",
+    "copyright": "© {{year}} Vaayora"
+  },
+  "landing": {
+    "title": "Breathe smarter this winter.",
+    "subtitle": "A daily air plan for every member of your family — when to go out, which mask to wear, and how much your choices help.",
+    "cta": "Get your family plan",
+    "helpsTitle": "How Vaayora helps",
+    "perPersonTitle": "A plan for each person",
+    "perPersonBody": "Separate advice for children, elders and anyone with asthma or heart conditions.",
+    "bestTimeTitle": "The best time to be outside",
+    "bestTimeBody": "The cleanest hours from the next three days of forecasts.",
+    "maskSchoolTitle": "Mask and school advice",
+    "maskSchoolBody": "Which mask to use, and whether school or office is fine today.",
+    "impactTitle": "The impact of your choices",
+    "impactBody": "Exposure you avoided and CO₂ you saved, in plain numbers."
+  },
+  "login": {
+    "pageTitle": "Sign in",
+    "title": "Welcome to Vaayora",
+    "modeLabel": "Choose an option",
+    "modeSignIn": "Sign in",
+    "modeSignUp": "Create account",
+    "email": "Email",
+    "password": "Password",
+    "passwordHint": "At least 8 characters.",
+    "continue": "Continue",
+    "working": "Please wait…",
+    "forgotPassword": "Forgot password?",
+    "privacyNote": "We never share your data.",
+    "checkEmail": "Check your inbox for {{email}} and open the link to finish creating your account.",
+    "resetSent": "If an account exists for {{email}}, we have sent a link to reset the password.",
+    "errors": {
+      "emailRequired": "Enter your email address.",
+      "emailInvalid": "Enter a valid email address, like name@example.com.",
+      "passwordRequired": "Enter your password.",
+      "passwordShort": "Use at least 8 characters for your password.",
+      "invalidCredentials": "The email or password is not correct.",
+      "userExists": "An account with this email already exists. Sign in instead.",
+      "weakPassword": "This password is too easy to guess. Try a longer one.",
+      "rateLimited": "Too many attempts. Please wait a few minutes and try again.",
+      "network": "Check your internet connection and try again.",
+      "notConfigured": "Sign-in is not set up yet. Please try again later.",
+      "generic": "Something went wrong. Please try again."
+    }
+  },
+  "reset": {
+    "pageTitle": "Reset password",
+    "title": "Set a new password",
+    "newPassword": "New password",
+    "save": "Save password",
+    "success": "Your password has been updated.",
+    "linkInvalid": "This reset link is no longer valid. Request a new one from the sign-in page.",
+    "backToSignIn": "Back to sign in"
+  },
+  "dashboard": {
+    "pageTitle": "Dashboard",
+    "greetingMorning": "Good morning",
+    "greetingAfternoon": "Good afternoon",
+    "greetingEvening": "Good evening",
+    "emptyTitle": "Your air plan will appear here",
+    "emptyBody": "Live air quality, the three-day forecast and a plan for each family member are coming next."
+  },
+  "family": {
+    "pageTitle": "Family",
+    "title": "Your family",
+    "emptyTitle": "No family members yet",
+    "emptyBody": "Soon you can add each family member to get a plan made for them."
+  },
+  "chat": {
+    "pageTitle": "Chat",
+    "title": "Ask Vaayora",
+    "emptyTitle": "The assistant is on its way",
+    "emptyBody": "Soon you can ask about the air, masks and the best time to go out — in English or Hindi."
+  },
+  "impact": {
+    "pageTitle": "Impact",
+    "title": "Your impact",
+    "emptyTitle": "Your impact will appear here",
+    "emptyBody": "Soon you will see the exposure you avoided and the emissions you saved."
+  },
+  "settings": {
+    "pageTitle": "Settings",
+    "title": "Settings",
+    "languageTitle": "Language",
+    "languageBody": "Choose the language for the whole app, including chat replies.",
+    "accountTitle": "Account",
+    "moreSoon": "Location, privacy and account deletion settings are coming next."
+  },
+  "notFound": {
+    "pageTitle": "Page not found",
+    "title": "We can’t find that page",
+    "body": "The link may be broken, or the page may have moved.",
+    "home": "Go to home"
+  }
+}
