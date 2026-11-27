@@ -83,6 +83,22 @@ export function placeName(location: LocationChoice, t: TFunction): string {
   return location.name ?? t("location.nearYou");
 }
 
+/** Label saved with a home area: the place name, or null for GPS ("near you" at display). */
+export function storedLabel(location: LocationChoice): string | null {
+  return location.kind === "gps" ? null : location.name;
+}
+
+/** A saved home area as a location choice (GPS homes have no label). */
+export function homeChoice(home: {
+  label?: string | null;
+  lat: number;
+  lon: number;
+}): LocationChoice {
+  return home.label
+    ? { kind: "search", name: home.label, lat: home.lat, lon: home.lon }
+    : { kind: "gps", name: null, lat: home.lat, lon: home.lon };
+}
+
 const CELL_DEG = 0.1;
 
 /**

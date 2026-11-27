@@ -27,7 +27,13 @@
   "common": {
     "skipToContent": "Skip to main content",
     "loading": "Loading…",
-    "comingNext": "This section is being built."
+    "comingNext": "This section is being built.",
+    "cancel": "Cancel",
+    "save": "Save",
+    "saving": "Saving…",
+    "back": "Back",
+    "continue": "Continue",
+    "close": "Close"
   },
   "footer": {
     "dataSources": "Air-quality data: Open-Meteo, OpenAQ and CPCB stations.",
@@ -82,7 +88,26 @@
     "pageTitle": "Family",
     "title": "Your family",
     "emptyTitle": "No family members yet",
-    "emptyBody": "Soon you can add each family member to get a plan made for them."
+    "emptyBody": "Add each person you live with to get advice made for them.",
+    "add": "Add member",
+    "countLabel_one": "{{count}} person",
+    "countLabel_other": "{{count}} people",
+    "edit": "Edit",
+    "remove": "Remove",
+    "editLabel": "Edit {{name}}",
+    "removeLabel": "Remove {{name}}",
+    "outdoorMinutes_one": "{{count}} minute outdoors a day",
+    "outdoorMinutes_other": "{{count}} minutes outdoors a day",
+    "healthPrivate": "Health details: {{list}} (private)",
+    "removeTitle": "Remove {{name}}?",
+    "removeBody": "Their details, including any health information, will be deleted. This can't be undone.",
+    "removeConfirm": "Remove",
+    "limitReached": "You've added the maximum of 10 people.",
+    "added": "{{name}} was added.",
+    "updated": "{{name}} was updated.",
+    "removed": "{{name}} was removed.",
+    "commuteMinutes_one": "{{mode}}, {{count}} minute a day",
+    "commuteMinutes_other": "{{mode}}, {{count}} minutes a day"
   },
   "chat": {
     "pageTitle": "Chat",
@@ -102,7 +127,32 @@
     "languageTitle": "Language",
     "languageBody": "Choose the language for the whole app, including chat replies.",
     "accountTitle": "Account",
-    "moreSoon": "Location, privacy and account deletion settings are coming next."
+    "homeTitle": "Home area",
+    "homeBody": "Your dashboard opens here. We store only an approximate area (about 11 km).",
+    "homeCurrent": "Current: {{place}}",
+    "homeNone": "No home area yet.",
+    "homeSave": "Save as home",
+    "homeSaved": "Home area saved.",
+    "setupFirst": "Finish setting up your family to save a home area and privacy choices.",
+    "privacyTitle": "Privacy & consent",
+    "privacyStored": "We store nicknames, age groups, daily routines, mask types and your approximate area. Never your exact address.",
+    "consentGiven": "You agreed on {{date}}.",
+    "healthToggle": "Store health conditions (encrypted)",
+    "healthOnSaved": "Health details turned on.",
+    "healthOffSaved": "Health details turned off and deleted.",
+    "healthOffTitle": "Delete all health details?",
+    "healthOffBody": "Turning this off deletes every health condition saved for your family. This can't be undone.",
+    "healthOffConfirm": "Turn off and delete",
+    "email": "Email",
+    "deleteTitle": "Delete account",
+    "deleteBody": "Permanently deletes your account, family members, health details and settings.",
+    "deleteButton": "Delete my account",
+    "deleteDialogTitle": "Delete your account?",
+    "deleteDialogBody": "Everything will be deleted and this can't be undone. Type DELETE to confirm.",
+    "deleteConfirmLabel": "Type DELETE to confirm",
+    "deleteMismatch": "Type DELETE to confirm.",
+    "deleteConfirm": "Delete everything",
+    "deleting": "Deleting…"
   },
   "notFound": {
     "pageTitle": "Page not found",
@@ -135,7 +185,8 @@
     "defaultPlace": "New Delhi",
     "resultsCount_one": "{{count}} place found. Use the up and down arrows to choose.",
     "resultsCount_other": "{{count}} places found. Use the up and down arrows to choose.",
-    "showingResult": "{{place}}: AQI {{aqi}}, {{category}}"
+    "showingResult": "{{place}}: AQI {{aqi}}, {{category}}",
+    "searchSubmit": "Search places"
   },
   "aqi": {
     "label": "Indian AQI",
@@ -250,6 +301,93 @@
     "rate_limited": "Too many requests. Please wait a moment and try again.",
     "network": "Cannot reach Vaayora. Check your internet connection.",
     "generic": "Something went wrong. Please try again.",
-    "retry": "Try again"
+    "retry": "Try again",
+    "unauthorized": "Your session has ended. Please sign in again.",
+    "auth_unavailable": "Sign-in can't be checked right now. Please try again in a few minutes.",
+    "database_unavailable": "Your family details can't be reached right now. Please try again in a few minutes.",
+    "consent_required": "Please agree to the privacy terms first.",
+    "health_consent_required": "To save health conditions, turn on health details in Settings first.",
+    "health_storage_unavailable": "Health details can't be saved right now. Please try again later.",
+    "member_limit": "You can add up to 10 people.",
+    "member_not_found": "This family member was not found. They may have been removed.",
+    "condition_not_applicable": "One of the chosen health conditions doesn't apply to this age group.",
+    "account_delete_partial": "Your data was deleted, but your sign-in could not be removed. Please try again.",
+    "account_delete_unavailable": "Account deletion isn't available right now. Please try again later."
+  },
+  "setup": {
+    "title": "Get advice for each person",
+    "body": "Add the people you live with: a nickname, age group and daily routine is enough.",
+    "cta": "Set up your family",
+    "continueCta": "Finish setting up",
+    "reconsent": "Our privacy terms have changed. Please review them to keep using family features."
+  },
+  "onboarding": {
+    "pageTitle": "Set up",
+    "title": "Set up Vaayora for your family",
+    "progress": "Step {{step}} of {{total}}",
+    "later": "Do this later",
+    "finish": "Finish",
+    "consentTitle": "Your privacy",
+    "consentWhat": "For each person we store a nickname, age group, usual way of getting around, time spent outdoors and mask type, plus your approximate area (about 11 km). We never store your exact address or location.",
+    "consentHealthWhat": "Health conditions are optional. If you add them, they are encrypted and used only to tailor advice. They are never sold or used for advertising. When you ask a health question in chat, only an anonymised version (no names; just age group and approximate area) is sent to our AI provider to write the answer.",
+    "consentControl": "You can turn off health details (they are deleted at once) or delete your whole account at any time in Settings.",
+    "consentProfile": "I am 18 or older, I am the parent or guardian of any child I add, and the adults I add know about it. I agree to store my family's profile to get advice made for us (required)",
+    "consentHealth": "I agree to store health conditions such as asthma (optional, encrypted)",
+    "consentNeeded": "Please tick the first box to continue.",
+    "homeTitle": "Where do you live?",
+    "homeBody": "Your dashboard will open here. We store only an approximate area (about 11 km), never your exact address.",
+    "homeSelected": "Selected: {{place}}",
+    "membersTitle": "Who is in your family?",
+    "membersBody": "Add at least one person. A nickname is enough, no full names needed.",
+    "membersNeedOne": "Add at least one person to finish."
+  },
+  "memberForm": {
+    "addTitle": "Add a family member",
+    "editTitle": "Edit {{name}}",
+    "nickname": "Nickname",
+    "nicknameHint": "For example “Dad” or “Anu”. No full name needed.",
+    "nicknameRequired": "Please enter a nickname.",
+    "ageBand": "Age group",
+    "commute": "Usual way of getting around",
+    "outdoorMinutes": "Other time outside on a normal day (minutes)",
+    "outdoorHint": "Walks, play or outdoor work. Don't include travel time (0–1440).",
+    "outdoorInvalid": "Enter a number of minutes from 0 to 1440.",
+    "mask": "Mask they usually wear outdoors",
+    "conditions": "Health conditions or pregnancy (optional)",
+    "conditionsHint": "Only conditions a doctor has told them about. Encrypted, used only to tailor advice, never sold or used for ads.",
+    "conditionsOff": "To add health conditions, turn on health details in Settings under Privacy.",
+    "maskHint": "Cloth and surgical masks block little of the fine smoke (PM2.5); a well-fitted N95 works best.",
+    "commuteMinutes": "Daily travel time (minutes)",
+    "commuteHint": "Time spent getting to school, work or errands, both ways (0–600).",
+    "commuteInvalid": "Enter a number of minutes from 0 to 600."
+  },
+  "ageBand": {
+    "0_5": "0–5 years",
+    "6_12": "6–12 years",
+    "13_17": "13–17 years",
+    "18_59": "18–59 years",
+    "60_plus": "60+ years"
+  },
+  "commute": {
+    "walk": "Walk",
+    "cycle": "Cycle",
+    "bus": "Bus",
+    "metro": "Metro",
+    "car": "Car",
+    "two_wheeler": "Two-wheeler",
+    "none": "Mostly at home"
+  },
+  "mask": {
+    "none": "No mask",
+    "cloth": "Cloth mask",
+    "surgical": "Surgical / disposable mask",
+    "n95": "N95 / KN95 / FFP2 (fitted)"
+  },
+  "condition": {
+    "asthma": "Asthma",
+    "copd": "COPD or other long-term lung disease",
+    "heart": "Heart disease",
+    "pregnant": "Pregnant",
+    "allergies": "Nose or eye allergies (hay fever)"
   }
 }

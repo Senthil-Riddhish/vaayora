@@ -29,6 +29,9 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
             if is_docs and name == "Content-Security-Policy":
                 continue
             response.headers.setdefault(name, value)
+        if "authorization" in request.headers:
+            # Personal data (profile, members, health): never kept in browser or proxy caches.
+            response.headers["Cache-Control"] = "no-store"
         if self._hsts:
             response.headers.setdefault("Strict-Transport-Security", HSTS)
         return response

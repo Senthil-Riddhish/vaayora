@@ -16,9 +16,35 @@ export type PollutantValue = Schemas["PollutantValue"];
 export type Category = AqiReading["category"];
 export type Pollutant = AqiReading["dominant_pollutant"];
 export type WhyCode = NonNullable<AqiReading["why_today"]>[number];
+export type Me = Schemas["Me"];
+export type HomeLocation = Schemas["HomeLocation"];
+export type Member = Schemas["Member"];
+export type MemberIn = Schemas["MemberIn"];
+export type MemberPatch = Schemas["MemberPatch"];
+export type SettingsIn = Schemas["SettingsIn"];
+export type AgeBand = Member["age_band"];
+export type CommuteMode = Member["commute_mode"];
+export type MaskType = Member["mask_type"];
+export type Condition = Member["conditions"][number];
 
 /** Error codes the UI knows how to explain (anything else becomes "generic"). */
-export type ApiErrorCode = "air_data_unavailable" | "rate_limited" | "network" | "generic";
+const KNOWN_CODES = [
+  "air_data_unavailable",
+  "rate_limited",
+  "unauthorized",
+  "auth_unavailable",
+  "database_unavailable",
+  "consent_required",
+  "health_consent_required",
+  "health_storage_unavailable",
+  "member_limit",
+  "member_not_found",
+  "condition_not_applicable",
+  "account_delete_partial",
+  "account_delete_unavailable",
+] as const;
+export type ApiErrorCode = (typeof KNOWN_CODES)[number] | "network" | "generic";
+const KNOWN = new Set<string>(KNOWN_CODES);
 
 export class ApiError extends Error {
   constructor(
@@ -30,20 +56,34 @@ export class ApiError extends Error {
   }
 }
 
-const KNOWN_CODES = new Set<ApiErrorCode>(["air_data_unavailable", "rate_limited"]);
-
 // Dev falls back to the local API; a production build without the variable calls the same
 // origin (and fails visibly) instead of silently calling localhost.
 export const API_BASE_URL = (
   import.meta.env.VITE_API_BASE_URL ?? (import.meta.env.DEV ? "http://localhost:8000" : "")
 ).replace(/\/$/, "");
 
-async function getJson<T>(path: string, params: Record<string, string>, signal?: AbortSignal) {
-  const url = `${API_BASE_URL}${path}?${new URLSearchParams(params).toString()}`;
+type Method = "GET" | "PUT" | "POST" | "PATCH" | "DELETE";
+
+interface RequestOptions {
+  params?: Record<string, string>;
+  body?: unknown;
+  /** Supabase access token for signed-in routes. */
+  token?: string | null;
+  signal?: AbortSignal | undefined;
+}
+
+async function request<T>(method: Method, path: string, options: RequestOptions = {}) {
+  const { params, body, token, signal } = options;
+  const query = params ? `?${new URLSearchParams(params).toString()}` : "";
+  const headers: Record<string, string> = { Accept: "application/json" };
+  if (body !== undefined) headers["Content-Type"] = "application/json";
+  if (token) headers.Authorization = `Bearer ${token}`;
   let response: Response;
   try {
-    response = await fetch(url, {
-      headers: { Accept: "application/json" },
+    response = await fetch(`${API_BASE_URL}${path}${query}`, {
+      method,
+      headers,
+      body: body === undefined ? null : JSON.stringify(body),
       signal: signal ?? null,
     });
   } catch (error) {
@@ -53,14 +93,15 @@ async function getJson<T>(path: string, params: Record<string, string>, signal?:
   if (!response.ok) {
     let code: ApiErrorCode = "generic";
     try {
-      const body = (await response.json()) as { error?: { code?: string } };
-      const received = body.error?.code as ApiErrorCode | undefined;
-      if (received && KNOWN_CODES.has(received)) code = received;
+      const payload = (await response.json()) as { error?: { code?: string } };
+      const received = payload.error?.code;
+      if (received && KNOWN.has(received)) code = received as ApiErrorCode;
     } catch {
       // non-JSON error body; keep "generic"
     }
     throw new ApiError(code, response.status);
   }
+  if (response.status === 204) return undefined as T;
   return (await response.json()) as T;
 }
 
@@ -75,9 +116,43 @@ function coords(lat: number, lon: number) {
 
 export const api = {
   current: (lat: number, lon: number, signal?: AbortSignal) =>
-    getJson<AqiReading>("/aqi/current", coords(lat, lon), signal),
+    request<AqiReading>("GET", "/aqi/current", { params: coords(lat, lon), signal }),
   forecast: (lat: number, lon: number, signal?: AbortSignal) =>
-    getJson<Forecast>("/aqi/forecast", coords(lat, lon), signal),
+    request<Forecast>("GET", "/aqi/forecast", { params: coords(lat, lon), signal }),
   searchPlaces: (q: string, lang: "en" | "hi", signal?: AbortSignal) =>
-    getJson<Place[]>("/geo/search", { q, lang }, signal),
+    request<Place[]>("GET", "/geo/search", { params: { q, lang }, signal }),
 };
+
+/** Signed-in routes. The token comes from the current Supabase session. */
+export function accountApi(token: string | null) {
+  return {
+    me: (signal?: AbortSignal) => request<Me>("GET", "/me", { token, signal }),
+    giveConsent: (health: boolean) =>
+      request<Me>("PUT", "/me/consent", { token, body: { health } }),
+    /** Home is sent as the grid-cell centre only, like every other location. */
+    updateSettings: (settings: { language?: "en" | "hi"; home?: HomeChoice }) => {
+      const body: SettingsIn = { language: settings.language ?? null };
+      if (settings.home) {
+        const { lat, lon } = cellCenter(settings.home.lat, settings.home.lon);
+        Object.assign(body, { lat, lon });
+        if (settings.home.label) body.home_label = settings.home.label;
+      }
+      return request<Me>("PUT", "/me/settings", { token, body });
+    },
+    deleteAccount: () => request<undefined>("DELETE", "/me", { token }),
+    members: (signal?: AbortSignal) => request<Member[]>("GET", "/members", { token, signal }),
+    createMember: (member: MemberIn) =>
+      request<Member>("POST", "/members", { token, body: member }),
+    updateMember: (id: string, patch: MemberPatch) =>
+      request<Member>("PATCH", `/members/${encodeURIComponent(id)}`, { token, body: patch }),
+    deleteMember: (id: string) =>
+      request<undefined>("DELETE", `/members/${encodeURIComponent(id)}`, { token }),
+  };
+}
+
+export interface HomeChoice {
+  /** Place name, or null for a GPS choice. */
+  label: string | null;
+  lat: number;
+  lon: number;
+}

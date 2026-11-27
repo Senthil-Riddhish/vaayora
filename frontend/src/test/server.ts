@@ -3,6 +3,9 @@ import { setupServer } from "msw/node";
 
 import { API_BASE_URL } from "../lib/api";
 import { PLACES, makeForecast, makeReading } from "./airFixtures";
+import { familyHandlers, resetFamilyStore } from "./familyFixtures";
+
+export { resetFamilyStore };
 
 /** Default happy-path API; tests override per case with `server.use(...)`. */
 export const handlers = [
@@ -12,6 +15,7 @@ export const handlers = [
     const q = new URL(request.url).searchParams.get("q")?.toLowerCase() ?? "";
     return HttpResponse.json(PLACES.filter((p) => p.name.toLowerCase().startsWith(q.slice(0, 3))));
   }),
+  ...familyHandlers,
 ];
 
 export const server = setupServer(...handlers);

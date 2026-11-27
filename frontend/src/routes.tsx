@@ -12,6 +12,7 @@ const Family = lazy(() => import("./pages/Family"));
 const Chat = lazy(() => import("./pages/Chat"));
 const Impact = lazy(() => import("./pages/Impact"));
 const Settings = lazy(() => import("./pages/Settings"));
+const Onboarding = lazy(() => import("./pages/Onboarding"));
 const NotFound = lazy(() => import("./pages/NotFound"));
 
 /**
@@ -29,6 +30,7 @@ export const routes: RouteObject[] = [
         children: [{ path: "login", element: <Login /> }],
       },
       { path: "reset-password", element: <ResetPassword /> },
+      { path: "onboarding", element: <Onboarding /> },
       { path: "family", element: <Family /> },
       { path: "chat", element: <Chat /> },
       { path: "impact", element: <Impact /> },

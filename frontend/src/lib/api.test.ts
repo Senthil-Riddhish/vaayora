@@ -2,7 +2,7 @@ import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
 
 import { server } from "../test/server";
-import { API_BASE_URL, ApiError, api } from "./api";
+import { API_BASE_URL, ApiError, accountApi, api } from "./api";
 import { formatRelative } from "./format";
 import { readStoredLocation } from "./location";
 
@@ -53,6 +53,59 @@ describe("api client", () => {
     const controller = new AbortController();
     controller.abort();
     await expect(api.current(1, 2, controller.signal)).rejects.not.toBeInstanceOf(ApiError);
+  });
+});
+
+describe("account api", () => {
+  it("sends the login token and only the grid-cell centre for home", async () => {
+    let auth: string | null = null;
+    let body: unknown = null;
+    server.use(
+      http.put(`${API_BASE_URL}/me/settings`, async ({ request }) => {
+        auth = request.headers.get("authorization");
+        body = await request.json();
+        return HttpResponse.json({});
+      }),
+    );
+    await accountApi("tok-123").updateSettings({
+      home: { label: "Delhi", lat: 28.613912, lon: 77.20901 },
+    });
+    expect(auth).toBe("Bearer tok-123");
+    expect(body).toEqual({ language: null, home_label: "Delhi", lat: 28.65, lon: 77.25 });
+  });
+
+  it("maps family error codes and handles empty 204 responses", async () => {
+    server.use(
+      http.post(`${API_BASE_URL}/members`, () =>
+        HttpResponse.json({ error: { code: "health_consent_required" } }, { status: 403 }),
+      ),
+      http.delete(`${API_BASE_URL}/members/:id`, () => new HttpResponse(null, { status: 204 })),
+    );
+    const account = accountApi("tok");
+    await expectCode(
+      account.createMember({
+        nickname: "A",
+        age_band: "18_59",
+        commute_mode: "none",
+        commute_minutes: 0,
+        outdoor_minutes: 0,
+        mask_type: "none",
+      }),
+      "health_consent_required",
+    );
+    await expect(account.deleteMember("a/b")).resolves.toBeUndefined();
+  });
+
+  it("sends no Authorization header without a session", async () => {
+    let auth: string | null = "unset";
+    server.use(
+      http.get(`${API_BASE_URL}/me`, ({ request }) => {
+        auth = request.headers.get("authorization");
+        return HttpResponse.json({ error: { code: "unauthorized" } }, { status: 401 });
+      }),
+    );
+    await expectCode(accountApi(null).me(), "unauthorized");
+    expect(auth).toBeNull();
   });
 });
 

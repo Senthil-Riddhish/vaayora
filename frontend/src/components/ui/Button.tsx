@@ -1,7 +1,7 @@
 import type { ButtonHTMLAttributes, MouseEvent, ReactNode } from "react";
 import { Link, type LinkProps } from "react-router";
 
-type Variant = "primary" | "secondary" | "tertiary";
+type Variant = "primary" | "secondary" | "tertiary" | "danger" | "dangerText";
 type Size = "md" | "sm";
 
 const BASE =
@@ -16,6 +16,9 @@ const VARIANTS: Record<Variant, string> = {
     "bg-canvas text-ink border border-ink hover:bg-surface-soft disabled:border-border-strong disabled:text-muted",
   // design: button-tertiary-text (underlined on hover)
   tertiary: "bg-transparent text-ink underline-offset-4 hover:underline disabled:text-muted",
+  // Destructive confirmations (delete / remove): error red, never the brand colour.
+  danger: "bg-error text-on-primary hover:bg-error-hover active:bg-error-hover disabled:opacity-60",
+  dangerText: "bg-transparent text-error underline-offset-4 hover:underline disabled:text-muted",
 };
 
 const SIZES: Record<Size, string> = {
@@ -33,6 +36,8 @@ const PADDING: Record<Variant, Record<Size, string>> = {
   primary: { md: "px-6", sm: "px-5" },
   secondary: { md: "px-6", sm: "px-5" },
   tertiary: { md: "px-2", sm: "px-2" },
+  danger: { md: "px-6", sm: "px-5" },
+  dangerText: { md: "px-2", sm: "px-2" },
 };
 
 export function buttonClasses(

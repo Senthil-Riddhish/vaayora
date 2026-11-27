@@ -4,6 +4,7 @@ import { Outlet, useLocation } from "react-router";
 
 import { PageSkeleton } from "../ui/PageSkeleton";
 import { Footer } from "./Footer";
+import { LanguageProfileSync } from "./LanguageProfileSync";
 import { TopNav } from "./TopNav";
 
 /**
@@ -34,6 +35,7 @@ export function RootLayout() {
       >
         {t("common.skipToContent")}
       </a>
+      <LanguageProfileSync />
       <TopNav />
       <main ref={mainRef} id="main" tabIndex={-1} className="flex-1 focus:outline-none">
         <Suspense fallback={<PageSkeleton />}>

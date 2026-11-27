@@ -34,3 +34,21 @@ def test_secrets_hidden_in_repr() -> None:
 def test_secret_values_lists_only_real_secrets() -> None:
     settings = make(groq_api_key="gsk_super_secret_value_999", waqi_token="short")
     assert settings.secret_values() == ["gsk_super_secret_value_999"]
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        "https://abc.supabase.co",
+        "https://abc.supabase.co/",
+        "https://abc.supabase.co/rest/v1/",
+        " https://abc.supabase.co/rest/v1 ",
+    ],
+)
+def test_supabase_url_keeps_only_the_project_base(raw: str) -> None:
+    # The dashboard's REST URL must not break login checks (keys live under /auth/v1).
+    assert make(supabase_url=raw).supabase_url == "https://abc.supabase.co"
+
+
+def test_blank_supabase_url_is_unset() -> None:
+    assert make(supabase_url=" / ").supabase_url is None

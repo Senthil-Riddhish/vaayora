@@ -28,6 +28,18 @@ jobs:
   backend:
     name: Backend (lint, types, tests, audit)
     runs-on: ubuntu-latest
+    # Disposable Postgres for the family/RLS tests (schema rebuilt from our migrations).
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 2s
+          --health-timeout 5s --health-retries 20
+    env:
+      TEST_DATABASE_URL: postgresql://postgres:test@localhost:5432/postgres
     defaults:
       run:
         working-directory: backend

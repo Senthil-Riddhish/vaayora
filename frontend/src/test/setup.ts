@@ -5,7 +5,7 @@ import { cleanup } from "@testing-library/react";
 import { afterAll, afterEach, beforeAll, beforeEach } from "vitest";
 
 import i18n from "../i18n";
-import { server } from "./server";
+import { resetFamilyStore, server } from "./server";
 
 // Any request without a handler fails the test (no real network in unit tests).
 beforeAll(() => server.listen({ onUnhandledFrame: "error" }));
@@ -19,6 +19,16 @@ class ResizeObserverStub {
 }
 globalThis.ResizeObserver ??= ResizeObserverStub as unknown as typeof ResizeObserver;
 
+// jsdom has <dialog> but not showModal/close; enough of them for tests.
+if (!HTMLDialogElement.prototype.showModal) {
+  HTMLDialogElement.prototype.showModal = function showModal(this: HTMLDialogElement) {
+    this.open = true;
+  };
+  HTMLDialogElement.prototype.close = function close(this: HTMLDialogElement) {
+    this.open = false;
+  };
+}
+
 beforeEach(async () => {
   window.localStorage.clear();
   await i18n.changeLanguage("en");
@@ -27,4 +37,5 @@ beforeEach(async () => {
 afterEach(() => {
   cleanup();
   server.resetHandlers();
+  resetFamilyStore();
 });

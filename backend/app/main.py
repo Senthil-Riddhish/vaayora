@@ -9,15 +9,19 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app import __version__
-from app.api import aqi, geo, health
+from app.api import aqi, geo, health, me, members
+from app.auth import TokenVerifier
 from app.config import Settings, get_settings
+from app.crypto import HealthCipher
 from app.db.cache import Cache, MemoryCache, PostgresCache
+from app.db.family import FamilyRepo
 from app.db.pool import create_pool
 from app.errors import register_error_handlers
 from app.logging import configure_logging
 from app.ratelimit import RateLimiter
 from app.security import SecurityHeadersMiddleware
 from app.services.air import AirService
+from app.services.family import FamilyService
 
 logger = logging.getLogger(__name__)
 
@@ -37,6 +41,16 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     async with httpx.AsyncClient(headers={"User-Agent": USER_AGENT}) as client:
         key = settings.openaq_api_key.get_secret_value() if settings.openaq_api_key else None
         app.state.air_service = AirService(client=client, cache=cache, openaq_key=key)
+        app.state.token_verifier = TokenVerifier(settings.supabase_url, client)
+        health_key = settings.health_data_encryption_key
+        service_key = settings.supabase_service_role_key
+        app.state.family_service = FamilyService(
+            repo=FamilyRepo(pool),
+            cipher=HealthCipher(health_key.get_secret_value() if health_key else None),
+            client=client,
+            supabase_url=settings.supabase_url,
+            service_key=service_key.get_secret_value() if service_key else None,
+        )
         try:
             yield
         finally:
@@ -61,6 +75,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.limiters = {
         "aqi": RateLimiter(limit=60, window_s=60),
         "geo": RateLimiter(limit=30, window_s=60),
+        "me": RateLimiter(limit=120, window_s=60),  # per signed-in user
+        "auth": RateLimiter(limit=240, window_s=60),  # per IP, before token checks
     }
 
     app.add_middleware(SecurityHeadersMiddleware, hsts=is_prod)
@@ -76,6 +92,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(health.router)
     app.include_router(geo.router)
     app.include_router(aqi.router)
+    app.include_router(me.router)
+    app.include_router(members.router)
     return app
 
 

@@ -78,6 +78,110 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/me": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get Me
+     * @description Profile, consent status and onboarding progress.
+     */
+    get: operations["get_me_me_get"];
+    put?: never;
+    post?: never;
+    /**
+     * Delete Me
+     * @description Delete every stored row for this user, then the login itself.
+     */
+    delete: operations["delete_me_me_delete"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/me/consent": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /**
+     * Put Consent
+     * @description Agree to the current privacy terms; `health: false` deletes any stored health details.
+     */
+    put: operations["put_consent_me_consent_put"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/me/settings": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /**
+     * Put Settings
+     * @description Language and home area. Coordinates are reduced to a ~11 km grid cell before storage.
+     */
+    put: operations["put_settings_me_settings_put"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/members": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List Members */
+    get: operations["list_members_members_get"];
+    put?: never;
+    /** Create Member */
+    post: operations["create_member_members_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/members/{member_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get Member */
+    get: operations["get_member_members__member_id__get"];
+    put?: never;
+    post?: never;
+    /** Delete Member */
+    delete: operations["delete_member_members__member_id__delete"];
+    options?: never;
+    head?: never;
+    /**
+     * Update Member
+     * @description Only the fields sent change. `conditions: []` removes stored health details.
+     */
+    patch: operations["update_member_members__member_id__patch"];
+    trace?: never;
+  };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -125,6 +229,30 @@ export interface components {
        * @default []
        */
       why_today: "poor_ventilation"[];
+    };
+    /** Consent */
+    Consent: {
+      /** Version */
+      version: string;
+      /** Current Version */
+      current_version: string;
+      /**
+       * Given At
+       * Format: date-time
+       */
+      given_at: string;
+      /** Health */
+      health: boolean;
+      /** Is Current */
+      is_current: boolean;
+    };
+    /** ConsentIn */
+    ConsentIn: {
+      /**
+       * Health
+       * @description Also store health conditions (optional, encrypted)
+       */
+      health: boolean;
     };
     /** DayOutlook */
     DayOutlook: {
@@ -202,6 +330,23 @@ export interface components {
        */
       version: string;
     };
+    /** HomeLocation */
+    HomeLocation: {
+      /**
+       * Label
+       * @description Place name; null when chosen by GPS ('near you')
+       */
+      label: string | null;
+      /** Grid Cell */
+      grid_cell: string;
+      /**
+       * Lat
+       * @description Grid-cell centre (about 11 km area), not an exact point
+       */
+      lat: number;
+      /** Lon */
+      lon: number;
+    };
     /**
      * HourlyAqi
      * @description Hourly estimate: that hour's concentrations on the CPCB scale (not 24-h averaged).
@@ -232,6 +377,122 @@ export interface components {
       wind_kmh: number | null;
       /** Boundary Layer M */
       boundary_layer_m: number | null;
+    };
+    /** Me */
+    Me: {
+      /**
+       * User Id
+       * Format: uuid
+       */
+      user_id: string;
+      /**
+       * Language
+       * @enum {string}
+       */
+      language: "en" | "hi";
+      home: components["schemas"]["HomeLocation"] | null;
+      consent: components["schemas"]["Consent"] | null;
+      /** Member Count */
+      member_count: number;
+      /**
+       * Onboarding Complete
+       * @description Consent at the current version, a home area and at least one member
+       */
+      onboarding_complete: boolean;
+      /**
+       * Consent Version
+       * @description Version the consent screen must show
+       */
+      consent_version: string;
+    };
+    /** Member */
+    Member: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Nickname */
+      nickname: string;
+      /**
+       * Age Band
+       * @enum {string}
+       */
+      age_band: "0_5" | "6_12" | "13_17" | "18_59" | "60_plus";
+      /**
+       * Commute Mode
+       * @enum {string}
+       */
+      commute_mode: "walk" | "cycle" | "bus" | "metro" | "car" | "two_wheeler" | "none";
+      /** Commute Minutes */
+      commute_minutes: number;
+      /** Outdoor Minutes */
+      outdoor_minutes: number;
+      /**
+       * Mask Type
+       * @enum {string}
+       */
+      mask_type: "none" | "cloth" | "surgical" | "n95";
+      /** Conditions */
+      conditions: ("asthma" | "copd" | "heart" | "pregnant" | "allergies")[];
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+    };
+    /** MemberIn */
+    MemberIn: {
+      /** Nickname */
+      nickname: string;
+      /**
+       * Age Band
+       * @enum {string}
+       */
+      age_band: "0_5" | "6_12" | "13_17" | "18_59" | "60_plus";
+      /**
+       * Commute Mode
+       * @default none
+       * @enum {string}
+       */
+      commute_mode: "walk" | "cycle" | "bus" | "metro" | "car" | "two_wheeler" | "none";
+      /**
+       * Commute Minutes
+       * @description Daily travel time
+       * @default 0
+       */
+      commute_minutes: number;
+      /**
+       * Outdoor Minutes
+       * @description Other time outside (walks, play, outdoor work)
+       * @default 0
+       */
+      outdoor_minutes: number;
+      /**
+       * Mask Type
+       * @default none
+       * @enum {string}
+       */
+      mask_type: "none" | "cloth" | "surgical" | "n95";
+      /** Conditions */
+      conditions?: ("asthma" | "copd" | "heart" | "pregnant" | "allergies")[];
+    };
+    /** MemberPatch */
+    MemberPatch: {
+      /** Nickname */
+      nickname?: string | null;
+      /** Age Band */
+      age_band?: ("0_5" | "6_12" | "13_17" | "18_59" | "60_plus") | null;
+      /** Commute Mode */
+      commute_mode?: ("walk" | "cycle" | "bus" | "metro" | "car" | "two_wheeler" | "none") | null;
+      /** Commute Minutes */
+      commute_minutes?: number | null;
+      /** Outdoor Minutes */
+      outdoor_minutes?: number | null;
+      /** Mask Type */
+      mask_type?: ("none" | "cloth" | "surgical" | "n95") | null;
+      /** Conditions */
+      conditions?: ("asthma" | "copd" | "heart" | "pregnant" | "allergies")[] | null;
     };
     /**
      * Place
@@ -270,6 +531,20 @@ export interface components {
       unit: "ugm3" | "mgm3";
       /** Sub Index */
       sub_index: number;
+    };
+    /**
+     * SettingsIn
+     * @description Home area: send `lat` + `lon` (optionally with `home_label`) to replace it.
+     */
+    SettingsIn: {
+      /** Language */
+      language?: ("en" | "hi") | null;
+      /** Home Label */
+      home_label?: string | null;
+      /** Lat */
+      lat?: number | null;
+      /** Lon */
+      lon?: number | null;
     };
     /** TimeWindow */
     TimeWindow: {
@@ -430,6 +705,258 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["Forecast"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  get_me_me_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Me"];
+        };
+      };
+    };
+  };
+  delete_me_me_delete: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  put_consent_me_consent_put: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ConsentIn"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Me"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  put_settings_me_settings_put: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["SettingsIn"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Me"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  list_members_members_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Member"][];
+        };
+      };
+    };
+  };
+  create_member_members_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["MemberIn"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Member"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  get_member_members__member_id__get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        member_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Member"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  delete_member_members__member_id__delete: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        member_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  update_member_members__member_id__patch: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        member_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["MemberPatch"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Member"];
         };
       };
       /** @description Validation Error */
