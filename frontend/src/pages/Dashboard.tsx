@@ -15,7 +15,8 @@ import { api } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { useMe } from "../lib/family";
 import { formatLongDate, formatNumber } from "../lib/format";
-import { homeChoice, placeName, useLocationChoice, type LocationChoice } from "../lib/location";
+import { homeChoice, useLocationChoice, type LocationChoice } from "../lib/location";
+import { usePlaceName } from "../lib/usePlaceName";
 import { useDocumentTitle } from "../lib/useDocumentTitle";
 
 export function greetingKey(hour: number) {
@@ -71,7 +72,7 @@ export default function Dashboard() {
     enabled: ready,
   });
 
-  const place = placeName(location, t);
+  const place = usePlaceName(location);
   const outlook = forecast.data?.days[day === "today" ? 0 : 1];
   const adviceCategory =
     day === "today" ? (current.data?.category ?? null) : (outlook?.max_category ?? null);

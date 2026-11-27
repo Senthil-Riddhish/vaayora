@@ -5,8 +5,10 @@ Phase details and exit criteria: `docs/WORKFLOW.md` §3.
 
 ## Status
 
-- **Current phase:** 3 — Family & privacy (PR open, waiting for CI + merge)
-- **Next task:** merge P3 PR → present the Phase 4 plan (Compute) and wait for PROCEED
+- **Current phase:** 3 done (PR #4 merged); 4 — Compute not started
+- **Side task (branch `feat/gps-place-name`):** GPS place name built, waiting for
+  the user's check + OK → commit + PR
+- **Next task:** present the Phase 4 plan (Compute) and wait for PROCEED
 
 ## Phases
 
@@ -50,8 +52,8 @@ Phase details and exit criteria: `docs/WORKFLOW.md` §3.
         ventilation-index "why", exact CPCB health text, child/heart-safe mask tips, 112/108,
         "hourly estimate" labels, forecast source + time, combobox APG fixes, focus ring, bar
         outlines, live-region results; backend 157 tests (99 %), frontend 114 tests
-  - [x] User OK → commit + PR (#3, merged)
-- [ ] **3. Family & privacy** — migrations, RLS, auth, family/member CRUD, encryption, consent, `DELETE /me`
+  - [x] User OK → commit + PR #4, merged (#3, merged)
+- [x] **3. Family & privacy** — migrations, RLS, auth, family/member CRUD, encryption, consent, `DELETE /me` (PR #4)
   - [x] Backend: `0002_family.sql` (profiles, families, members, member_health; no anon/authenticated
         privileges, RLS owner policies as backup, cascade from `auth.users`); Supabase JWT check via
         JWKS (ES256/RS256 only, no new secret); Fernet health encryption bound to member id;
@@ -90,6 +92,10 @@ Phase details and exit criteria: `docs/WORKFLOW.md` §3.
 
 ## Open items
 
+- Initial JS is ~199.7 KB gzip by the page-load measure (entry + i18n + jsx-runtime, gzip -9),
+  right at the 200 KB budget (earlier 172 KB figure counted the entry chunk only). Trim
+  before P7 adds more UI (e.g. lazy-load Supabase auth / i18n resources).
+
 - `docs/PLAN.md` is referenced by `CLAUDE.md` but not in the repo yet; add it.
 - Default demo location: Delhi NCR (app stays location-agnostic).
 - Before P1: turn off "Confirm email" in Supabase (Authentication → Sign In / Providers → Email).
@@ -112,6 +118,12 @@ Phase details and exit criteria: `docs/WORKFLOW.md` §3.
 ## Decisions log
 
 Short notes here; longer reasoning in `docs/decisions/NNNN-title.md`.
+
+- 2026-11-27 — GPS place name: `GET /geo/reverse` looks up the town for the ~11 km grid-cell
+  centre via OpenStreetMap Nominatim (zoom 10, en/hi), one attempt, ≤ 1 req/s app-wide,
+  cached per cell 30 days (misses 6 h); down → "Near you". Shown as "Near <town>" because
+  the cell can cross a town border. Resolved at display time (not saved as the home label),
+  so it follows the UI language. Attribution added to the footer.
 
 - 2026-11-26 — Python managed with `uv` (system Python is 3.9; project needs ≥ 3.11).
 - 2026-11-26 — pre-commit installed with `uv tool` on Python 3.12: the Homebrew build ships

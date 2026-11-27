@@ -342,4 +342,20 @@ describe("Home area labels", () => {
     renderApp("/settings", signedIn());
     expect(await screen.findByText("Current: Near you")).toBeInTheDocument();
   });
+
+  it("shows the town for a GPS home when it is known", async () => {
+    server.use(
+      http.get(`${API_BASE_URL}/geo/reverse`, () =>
+        HttpResponse.json({
+          place: { name: "Delhi", region: null },
+          grid_cell: "286_772",
+          source: "OpenStreetMap",
+          attribution: "© OpenStreetMap contributors",
+        }),
+      ),
+    );
+    familyStore.home = { label: null, grid_cell: "286_772", lat: 28.65, lon: 77.25 };
+    renderApp("/settings", signedIn());
+    expect(await screen.findByText("Current: Near Delhi")).toBeInTheDocument();
+  });
 });

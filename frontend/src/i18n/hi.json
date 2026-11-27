@@ -36,7 +36,7 @@
     "close": "बंद करें"
   },
   "footer": {
-    "dataSources": "वायु गुणवत्ता डेटा: Open-Meteo, OpenAQ और CPCB स्टेशन।",
+    "dataSources": "वायु गुणवत्ता डेटा: Open-Meteo, OpenAQ और CPCB स्टेशन। जगहों के नाम © OpenStreetMap योगदानकर्ता।",
     "notMedicalAdvice": "वायोरा मार्गदर्शन देता है, यह चिकित्सा सलाह नहीं है।",
     "copyright": "© {{year}} वायोरा"
   },
@@ -186,7 +186,8 @@
     "resultsCount_one": "{{count}} जगह मिली। चुनने के लिए ऊपर-नीचे तीर दबाएँ।",
     "resultsCount_other": "{{count}} जगहें मिलीं। चुनने के लिए ऊपर-नीचे तीर दबाएँ।",
     "showingResult": "{{place}}: AQI {{aqi}}, श्रेणी {{category}}",
-    "searchSubmit": "जगह खोजें"
+    "searchSubmit": "जगह खोजें",
+    "nearPlace": "{{place}} के पास"
   },
   "aqi": {
     "label": "भारतीय AQI",

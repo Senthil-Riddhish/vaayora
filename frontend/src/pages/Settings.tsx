@@ -16,14 +16,9 @@ import { ApiError, type Me } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { useDeleteAccount, useGiveConsent, useMe, useUpdateSettings } from "../lib/family";
 import { formatLongDate } from "../lib/format";
-import {
-  DEFAULT_LOCATION,
-  homeChoice,
-  placeName,
-  storedLabel,
-  type LocationChoice,
-} from "../lib/location";
+import { DEFAULT_LOCATION, homeChoice, storedLabel, type LocationChoice } from "../lib/location";
 import { useDocumentTitle } from "../lib/useDocumentTitle";
+import { usePlaceName } from "../lib/usePlaceName";
 
 function errorText(error: unknown, t: ReturnType<typeof useTranslation>["t"]) {
   return t(`errors.${error instanceof ApiError ? error.code : "generic"}`);
@@ -125,6 +120,8 @@ function HomeSection({ me }: { me: Me }) {
   const [saved, setSaved] = useState(false);
   const current = me.home ? homeChoice(me.home) : null;
   const shown = choice ?? current;
+  const currentName = usePlaceName(current ?? DEFAULT_LOCATION);
+  const choiceName = usePlaceName(choice ?? DEFAULT_LOCATION);
 
   const save = () => {
     if (!choice) return;
@@ -143,9 +140,7 @@ function HomeSection({ me }: { me: Me }) {
     <Section id="settings-home" title={t("settings.homeTitle")}>
       <p className="mt-1 text-body-sm text-muted">{t("settings.homeBody")}</p>
       <p className="mt-4 text-body-md text-ink">
-        {current
-          ? t("settings.homeCurrent", { place: placeName(current, t) })
-          : t("settings.homeNone")}
+        {current ? t("settings.homeCurrent", { place: currentName }) : t("settings.homeNone")}
       </p>
       <div className="mt-4">
         <LocationSearchPill
@@ -161,7 +156,7 @@ function HomeSection({ me }: { me: Me }) {
       {choice ? (
         <div className="mt-2 flex flex-col gap-3 tablet:flex-row tablet:items-center">
           <p className="text-body-md text-ink">
-            {t("onboarding.homeSelected", { place: placeName(choice, t) })}
+            {t("onboarding.homeSelected", { place: choiceName })}
           </p>
           <Button
             size="sm"

@@ -36,7 +36,7 @@
     "close": "Close"
   },
   "footer": {
-    "dataSources": "Air-quality data: Open-Meteo, OpenAQ and CPCB stations.",
+    "dataSources": "Air-quality data: Open-Meteo, OpenAQ and CPCB stations. Place names © OpenStreetMap contributors.",
     "notMedicalAdvice": "Vaayora gives guidance, not medical advice.",
     "copyright": "© {{year}} Vaayora"
   },
@@ -186,7 +186,8 @@
     "resultsCount_one": "{{count}} place found. Use the up and down arrows to choose.",
     "resultsCount_other": "{{count}} places found. Use the up and down arrows to choose.",
     "showingResult": "{{place}}: AQI {{aqi}}, {{category}}",
-    "searchSubmit": "Search places"
+    "searchSubmit": "Search places",
+    "nearPlace": "Near {{place}}"
   },
   "aqi": {
     "label": "Indian AQI",

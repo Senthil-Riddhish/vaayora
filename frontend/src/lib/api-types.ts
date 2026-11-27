@@ -38,6 +38,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/geo/reverse": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Reverse
+     * @description Town or district for the ~11 km grid cell around a point (the point is never stored).
+     */
+    get: operations["reverse_geo_reverse_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/aqi/current": {
     parameters: {
       query?: never;
@@ -495,6 +515,16 @@ export interface components {
       conditions?: ("asthma" | "copd" | "heart" | "pregnant" | "allergies")[] | null;
     };
     /**
+     * NearbyPlace
+     * @description Town or district for a ~11 km grid cell (OpenStreetMap). Names the area, not the user.
+     */
+    NearbyPlace: {
+      /** Name */
+      name: string;
+      /** Region */
+      region?: string | null;
+    };
+    /**
      * Place
      * @description `GET /geo/search` result.
      */
@@ -531,6 +561,25 @@ export interface components {
       unit: "ugm3" | "mgm3";
       /** Sub Index */
       sub_index: number;
+    };
+    /**
+     * ReversePlace
+     * @description `GET /geo/reverse` result. `place` is null when no name is known or the lookup is down.
+     */
+    ReversePlace: {
+      place: components["schemas"]["NearbyPlace"] | null;
+      /** Grid Cell */
+      grid_cell: string;
+      /**
+       * Source
+       * @default OpenStreetMap
+       */
+      source: string;
+      /**
+       * Attribution
+       * @default © OpenStreetMap contributors
+       */
+      attribution: string;
     };
     /**
      * SettingsIn
@@ -637,6 +686,41 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["Place"][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  reverse_geo_reverse_get: {
+    parameters: {
+      query: {
+        /** @description Latitude */
+        lat: number;
+        /** @description Longitude */
+        lon: number;
+        lang?: "en" | "hi";
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ReversePlace"];
         };
       };
       /** @description Validation Error */
