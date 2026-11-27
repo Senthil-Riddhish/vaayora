@@ -1,4 +1,5 @@
 import type { Session } from "@supabase/supabase-js";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render } from "@testing-library/react";
 import axe from "axe-core";
 import { createMemoryRouter } from "react-router";
@@ -34,10 +35,14 @@ export function renderApp(path: string, auth: AuthState = authState("signedOut")
   router.subscribe((state) => {
     visited.push(state.location.pathname);
   });
+  // Fresh cache per test; no retries so error states show immediately.
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const utils = render(
-    <AuthContext value={auth}>
-      <RouterProvider router={router} />
-    </AuthContext>,
+    <QueryClientProvider client={queryClient}>
+      <AuthContext value={auth}>
+        <RouterProvider router={router} />
+      </AuthContext>
+    </QueryClientProvider>,
   );
   return { ...utils, router, visited };
 }

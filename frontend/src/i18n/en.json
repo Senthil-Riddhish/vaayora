@@ -34,20 +34,6 @@
     "notMedicalAdvice": "Vaayora gives guidance, not medical advice.",
     "copyright": "© {{year}} Vaayora"
   },
-  "landing": {
-    "title": "Breathe smarter this winter.",
-    "subtitle": "A daily air plan for every member of your family — when to go out, which mask to wear, and how much your choices help.",
-    "cta": "Get your family plan",
-    "helpsTitle": "How Vaayora helps",
-    "perPersonTitle": "A plan for each person",
-    "perPersonBody": "Separate advice for children, elders and anyone with asthma or heart conditions.",
-    "bestTimeTitle": "The best time to be outside",
-    "bestTimeBody": "The cleanest hours from the next three days of forecasts.",
-    "maskSchoolTitle": "Mask and school advice",
-    "maskSchoolBody": "Which mask to use, and whether school or office is fine today.",
-    "impactTitle": "The impact of your choices",
-    "impactBody": "Exposure you avoided and CO₂ you saved, in plain numbers."
-  },
   "login": {
     "pageTitle": "Sign in",
     "title": "Welcome to Vaayora",
@@ -90,9 +76,7 @@
     "pageTitle": "Dashboard",
     "greetingMorning": "Good morning",
     "greetingAfternoon": "Good afternoon",
-    "greetingEvening": "Good evening",
-    "emptyTitle": "Your air plan will appear here",
-    "emptyBody": "Live air quality, the three-day forecast and a plan for each family member are coming next."
+    "greetingEvening": "Good evening"
   },
   "family": {
     "pageTitle": "Family",
@@ -125,5 +109,147 @@
     "title": "We can’t find that page",
     "body": "The link may be broken, or the page may have moved.",
     "home": "Go to home"
+  },
+  "welcome": {
+    "title": "Breathe smarter this winter.",
+    "body": "Live air quality for your city, free for everyone. Sign in to get a daily plan for each member of your family.",
+    "cta": "Sign in for your family plan"
+  },
+  "location": {
+    "where": "Where",
+    "when": "When",
+    "searchPlaceholder": "Search your city",
+    "resultsLabel": "Matching places",
+    "searching": "Searching…",
+    "noResults": "No places found. Try another spelling.",
+    "searchError": "Search is not available right now.",
+    "submit": "Show air quality",
+    "useMyLocation": "Use my location",
+    "locating": "Finding you…",
+    "nearYou": "Near you",
+    "gpsDenied": "Location permission was denied. Search for your city instead.",
+    "gpsUnavailable": "Your location could not be found. Search for your city instead.",
+    "today": "Today",
+    "tomorrow": "Tomorrow",
+    "showing": "Showing air quality for {{place}}",
+    "defaultPlace": "New Delhi",
+    "resultsCount_one": "{{count}} place found. Use the up and down arrows to choose.",
+    "resultsCount_other": "{{count}} places found. Use the up and down arrows to choose.",
+    "showingResult": "{{place}}: AQI {{aqi}}, {{category}}"
+  },
+  "aqi": {
+    "label": "Indian AQI",
+    "nowTitle": "Air now",
+    "category": {
+      "good": "Good",
+      "satisfactory": "Satisfactory",
+      "moderate": "Moderately polluted",
+      "poor": "Poor",
+      "very_poor": "Very poor",
+      "severe": "Severe"
+    },
+    "health": {
+      "good": "Minimal impact.",
+      "satisfactory": "Minor breathing discomfort to sensitive people.",
+      "moderate": "Breathing discomfort to people with lung disease, asthma or heart disease.",
+      "poor": "Breathing discomfort to most people on prolonged exposure.",
+      "very_poor": "Respiratory illness on prolonged exposure.",
+      "severe": "Affects healthy people and seriously impacts those with existing diseases."
+    },
+    "mainPollutant": "Main pollutant: {{name}}",
+    "measuredAt": "Measured at {{station}}, {{distance}} km away",
+    "modelEstimate": "Estimate from the Open-Meteo air-quality model",
+    "updated": "Updated {{time}} · {{clock}}",
+    "stale": "Data may be out of date",
+    "method": "24-hour average, CPCB method",
+    "whyTitle": "Why the air is like this today",
+    "why": {
+      "poor_ventilation": "Calm winds and a low layer of air are trapping pollution near the ground."
+    },
+    "healthLabel": "Health impact (CPCB)",
+    "staleStation": "Station readings arrive 1–3 hours late",
+    "hourNow": "Right now the hourly level is about {{aqi}} ({{category}}). The big number is the 24-hour average."
+  },
+  "advice": {
+    "titleToday": "Today's advice",
+    "titleTomorrow": "Tomorrow's advice",
+    "bestTime": "Cleanest time to be outside",
+    "bestTimeValue": "{{start}} – {{end}}",
+    "bestTimeAqi": "About {{aqi}} · {{category}} (hourly estimate)",
+    "peak": "Worst hour expected (hourly estimate)",
+    "noWindow": "No daytime forecast is available for this day yet.",
+    "tip": {
+      "good": "A good day to be outside.",
+      "satisfactory": "Fine for most people. Sensitive people can take it easy outdoors.",
+      "moderate": "Children, older adults and people with asthma or heart disease should limit long outdoor exertion.",
+      "poor": "Keep outdoor time short. Adults can wear a well-fitted N95 outside; for young children, limit time outdoors instead of relying on a mask.",
+      "very_poor": "Avoid outdoor exercise and keep windows closed. Adults: a well-fitted N95 outside; young children: stay indoors as much as possible. People with asthma should keep their reliever inhaler with them.",
+      "severe": "Stay indoors if you can and run an air purifier if you have one. Adults: a well-fitted N95 outside; young children: avoid going out. People with asthma should keep their reliever inhaler with them; people with heart or lung disease should ask their doctor about masks."
+    },
+    "notMedical": "General guidance, not medical advice. See a doctor if symptoms get worse or your inhaler isn't helping. For severe breathlessness or chest pain, call 112 or 108.",
+    "familyCta": "Sign in for advice for each family member",
+    "noWindowPast": "No daytime hours left today. See tomorrow's advice.",
+    "windowStillBad": "Even the cleanest time is {{category}}: keep it short and avoid exertion.",
+    "source": "Hourly estimates from Open-Meteo, updated {{clock}}"
+  },
+  "forecast": {
+    "title": "Next 72 hours",
+    "viewLabel": "Forecast view",
+    "chart": "Chart",
+    "table": "Table",
+    "summary": "Worst hour {{day}}: {{peak}} ({{peakCategory}}). Cleanest time: {{start}} – {{end}}, about {{best}}. All hourly estimates.",
+    "summaryNoWindow": "Worst hour {{day}}: {{peak}} ({{peakCategory}}). Hourly estimate.",
+    "today": "today",
+    "tomorrow": "tomorrow",
+    "hourlyNote": "Hourly estimates from the Open-Meteo model on the CPCB scale. The big number above is the official 24-hour average. Model values can read lower than nearby stations: use them for timing, not exact levels.",
+    "chartLabel": "Bar chart of the hourly AQI forecast for the next 72 hours. The same data is in the table view.",
+    "tableCaption": "Hourly AQI forecast",
+    "colTime": "Time",
+    "colAqi": "AQI",
+    "colCategory": "Category",
+    "noData": "—",
+    "bestWindowLegend": "Shaded band: the cleanest window for the chosen day",
+    "source": "Source: Open-Meteo air-quality model (CAMS) · updated {{clock}}",
+    "tooltip": "Hourly estimate"
+  },
+  "pollutants": {
+    "title": "Pollutants",
+    "pm2_5": "PM2.5",
+    "pm10": "PM10",
+    "no2": "NO₂",
+    "so2": "SO₂",
+    "co": "CO",
+    "o3": "O₃",
+    "ugm3": "µg/m³",
+    "mgm3": "mg/m³",
+    "avg24": "24-hour average",
+    "max8": "Highest 8-hour average",
+    "notMeasured": "Not measured",
+    "main": "Main pollutant"
+  },
+  "weather": {
+    "title": "Weather",
+    "temperature": "Temperature",
+    "wind": "Wind",
+    "mixing": "Mixing height",
+    "mixingHelp": "How high pollution can spread. Lower means more smog near the ground.",
+    "celsius": "{{value}} °C",
+    "kmh": "{{value}} km/h",
+    "metres": "{{value}} m",
+    "unknown": "—"
+  },
+  "signInPrompt": {
+    "title": "Sign in to continue",
+    "family": "Sign in to add your family and see a plan for each person.",
+    "impact": "Sign in to see the exposure your family avoided and the emissions you saved.",
+    "settings": "Sign in to manage your location, privacy and account.",
+    "button": "Sign in"
+  },
+  "errors": {
+    "air_data_unavailable": "Air-quality data is unavailable right now. Please try again in a few minutes.",
+    "rate_limited": "Too many requests. Please wait a moment and try again.",
+    "network": "Cannot reach Vaayora. Check your internet connection.",
+    "generic": "Something went wrong. Please try again.",
+    "retry": "Try again"
   }
 }

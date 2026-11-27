@@ -3,6 +3,7 @@
 Redaction happens in `RedactingFormatter.format()`, i.e. on the final output string, so it
 covers the message, exception tracebacks (`exc_info`) and stack info. The same handler is
 installed on the root logger and on uvicorn's loggers (which do not propagate to root).
+Access logs drop query strings (they carry coordinates and search text).
 """
 
 import logging
@@ -52,6 +53,17 @@ class RedactingFormatter(logging.Formatter):
         return self.redact(super().format(record))
 
 
+class DropQueryStringFilter(logging.Filter):
+    """Access logs keep method, path and status but never the query string: it carries
+    coordinates (privacy rule: exact locations are never logged) and search text."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        args = record.args
+        if isinstance(args, tuple) and len(args) >= 3 and isinstance(args[2], str):
+            record.args = (*args[:2], args[2].split("?", 1)[0], *args[3:])
+        return True
+
+
 def configure_logging(secrets: Iterable[str], level: int = logging.INFO) -> None:
     handler = logging.StreamHandler()
     handler.setFormatter(RedactingFormatter(secrets))
@@ -62,3 +74,9 @@ def configure_logging(secrets: Iterable[str], level: int = logging.INFO) -> None
         uv_logger = logging.getLogger(name)
         uv_logger.handlers = [handler]
         uv_logger.propagate = False
+    access = logging.getLogger("uvicorn.access")
+    if not any(isinstance(f, DropQueryStringFilter) for f in access.filters):
+        access.addFilter(DropQueryStringFilter())
+    # httpx logs every outbound URL at INFO (incl. search text); keep only warnings.
+    logging.getLogger("httpx").setLevel(logging.WARNING)
+    logging.getLogger("httpcore").setLevel(logging.WARNING)

@@ -209,12 +209,14 @@ cd backend && uv venv --python 3.12 && source .venv/bin/activate
 uv pip install -r requirements.txt -r requirements-dev.txt
 uvicorn app.main:app --reload --port 8000
 pytest -q
+python -m app.db.migrate --dry-run   # list pending SQL migrations; drop --dry-run to apply
 ruff check . && ruff format .
 
 # frontend
 cd frontend && npm install
 npm run dev          # http://localhost:5173
 npm run build
+npm run gen:api      # regenerate src/lib/api-types.ts from the backend schema
 ```
 
 `.env` lives in the repo root (backend reads it); frontend vars go in `frontend/.env.local`

@@ -1,9 +1,19 @@
-import { Wind } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { EmptyState } from "../components/ui/EmptyState";
-import { PageContainer } from "../components/ui/PageContainer";
-import { currentLanguage, locale } from "../i18n";
+import { AdviceCard } from "../components/air/AdviceCard";
+import { AqiHeroCard } from "../components/air/AqiHeroCard";
+import { ForecastSection } from "../components/air/ForecastSection";
+import { LocationSearchPill, type Day } from "../components/air/LocationSearchPill";
+import { PollutantGrid } from "../components/air/PollutantGrid";
+import { WeatherStrip } from "../components/air/WeatherStrip";
+import { ButtonLink } from "../components/ui/Button";
+import { ErrorState } from "../components/ui/ErrorState";
+import { api } from "../lib/api";
+import { useAuth } from "../lib/auth";
+import { formatLongDate, formatNumber } from "../lib/format";
+import { placeName, useLocationChoice } from "../lib/location";
 import { useDocumentTitle } from "../lib/useDocumentTitle";
 
 export function greetingKey(hour: number) {
@@ -12,20 +22,130 @@ export function greetingKey(hour: number) {
   return "dashboard.greetingEvening" as const;
 }
 
-/** P1 shell. AQI card, advice, forecast and family cards arrive in P2–P4. */
+const FRESH_FOR = 10 * 60_000;
+
+function Skeleton({ className }: { className: string }) {
+  return (
+    <div
+      aria-hidden="true"
+      className={`rounded-md bg-surface-soft motion-safe:animate-pulse ${className}`}
+    />
+  );
+}
+
+/** Home page for everyone: live air for the chosen place. Family plans join after sign-in (P4). */
 export default function Dashboard() {
   const { t } = useTranslation();
   useDocumentTitle(t("dashboard.pageTitle"));
-  const now = new Date();
-  const today = new Intl.DateTimeFormat(locale(currentLanguage()), {
-    weekday: "long",
-    day: "numeric",
-    month: "long",
-  }).format(now);
+  const { status } = useAuth();
+  const { location, setLocation } = useLocationChoice();
+  const [day, setDay] = useState<Day>("today");
+  const signedIn = status === "signedIn";
+  const key = [location.lat.toFixed(3), location.lon.toFixed(3)];
+
+  const current = useQuery({
+    queryKey: ["aqi-current", ...key],
+    queryFn: ({ signal }) => api.current(location.lat, location.lon, signal),
+    staleTime: FRESH_FOR,
+  });
+  const forecast = useQuery({
+    queryKey: ["aqi-forecast", ...key],
+    queryFn: ({ signal }) => api.forecast(location.lat, location.lon, signal),
+    staleTime: FRESH_FOR,
+  });
+
+  const place = placeName(location, t);
+  const outlook = forecast.data?.days[day === "today" ? 0 : 1];
+  const adviceCategory =
+    day === "today" ? (current.data?.category ?? null) : (outlook?.max_category ?? null);
+  const timeZone = forecast.data?.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
 
   return (
-    <PageContainer title={t(greetingKey(now.getHours()))} subtitle={today}>
-      <EmptyState icon={Wind} title={t("dashboard.emptyTitle")} body={t("dashboard.emptyBody")} />
-    </PageContainer>
+    <div className="mx-auto w-full max-w-content px-4 py-10 tablet:px-6 desktop:px-10">
+      {signedIn ? (
+        <header className="mb-8">
+          <h1 className="text-display-xl text-ink">{t(greetingKey(new Date().getHours()))}</h1>
+          <p className="mt-1 text-body-md text-muted">{formatLongDate(new Date())}</p>
+        </header>
+      ) : (
+        <header className="mb-8 flex flex-col gap-4 rounded-md bg-surface-soft p-6 tablet:flex-row tablet:items-center tablet:justify-between tablet:p-8">
+          <div className="max-w-[60ch]">
+            <h1 className="text-display-xl text-ink">{t("welcome.title")}</h1>
+            <p className="mt-2 text-body-md text-body">{t("welcome.body")}</p>
+          </div>
+          <ButtonLink to="/login" wrap className="shrink-0">
+            {t("welcome.cta")}
+          </ButtonLink>
+        </header>
+      )}
+
+      <LocationSearchPill
+        location={location}
+        onLocationChange={setLocation}
+        day={day}
+        onDayChange={setDay}
+      />
+      {/* Announces the result (not just the place) once data for a new place is ready. */}
+      <p className="sr-only" aria-live="polite">
+        {current.isFetching
+          ? t("common.loading")
+          : current.data
+            ? t("location.showingResult", {
+                place,
+                aqi: formatNumber(current.data.aqi),
+                category: t(`aqi.category.${current.data.category}`),
+              })
+            : t("location.showing", { place })}
+      </p>
+
+      <div
+        className={`mt-6 grid grid-cols-[minmax(0,1fr)] gap-6 ${
+          forecast.isError ? "" : "desktop:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]"
+        }`}
+      >
+        {current.isPending ? (
+          <Skeleton className="h-[34rem] desktop:h-[30rem]" />
+        ) : current.isError ? (
+          <ErrorState error={current.error} onRetry={() => void current.refetch()} />
+        ) : (
+          <AqiHeroCard
+            reading={current.data}
+            place={place}
+            hourNow={forecast.data?.hours[0]}
+            timeZone={timeZone}
+          />
+        )}
+        {forecast.isPending ? (
+          <Skeleton className="h-[30rem]" />
+        ) : forecast.isError ? null : (
+          <AdviceCard
+            day={day}
+            outlook={outlook}
+            category={adviceCategory}
+            timeZone={timeZone}
+            fetchedAt={forecast.data.fetched_at}
+          />
+        )}
+      </div>
+
+      <div className="mt-section flex flex-col gap-section">
+        {forecast.isPending ? (
+          <Skeleton className="h-[28rem]" />
+        ) : forecast.isError ? (
+          <ErrorState error={forecast.error} onRetry={() => void forecast.refetch()} />
+        ) : (
+          <ForecastSection forecast={forecast.data} day={day} />
+        )}
+        {current.data ? (
+          <>
+            <PollutantGrid
+              pollutants={current.data.pollutants}
+              dominant={current.data.dominant_pollutant}
+            />
+            <WeatherStrip weather={current.data.weather} />
+          </>
+        ) : null}
+      </div>
+    </div>
   );
 }

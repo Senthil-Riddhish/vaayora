@@ -80,7 +80,7 @@ describe("Login page", () => {
     const { visited } = renderApp("/login?returnTo=%2F%2Fevil.example");
     const user = await fill("asha@example.com", "correct-horse");
     await user.click(screen.getByRole("button", { name: "Continue" }));
-    expect(visited).toContain("/dashboard");
+    expect(visited).toContain("/");
     expect(visited.some((path) => path.includes("evil"))).toBe(false);
   });
 

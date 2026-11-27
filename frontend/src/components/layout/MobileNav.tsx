@@ -1,4 +1,4 @@
-import { LogOut, Menu, Settings, X } from "lucide-react";
+import { LogIn, LogOut, Menu, Settings, X } from "lucide-react";
 import { useCallback, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { NavLink, useNavigate } from "react-router";
@@ -10,10 +10,10 @@ import { useDismiss } from "./useDismiss";
 const ITEM =
   "flex min-h-12 items-center gap-3 rounded-sm border-l-2 px-3 text-title-md transition-colors duration-150";
 
-/** Below 744px: hamburger opens a sheet with the four sections, Settings and Sign out. */
+/** Below 744px: hamburger opens a sheet with the four sections, Settings and Sign in/out. */
 export function MobileNav() {
   const { t } = useTranslation();
-  const { signOut } = useAuth();
+  const { signOut, status } = useAuth();
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const panelId = useId();
@@ -62,7 +62,7 @@ export function MobileNav() {
           <ul className="flex flex-col gap-1">
             {NAV_ITEMS.map(({ to, labelKey, icon: Icon }) => (
               <li key={to}>
-                <NavLink to={to} onClick={close} className={linkClass}>
+                <NavLink to={to} end={to === "/"} onClick={close} className={linkClass}>
                   <Icon aria-hidden="true" className="size-5" strokeWidth={1.75} />
                   {t(labelKey)}
                 </NavLink>
@@ -77,14 +77,21 @@ export function MobileNav() {
               </NavLink>
             </li>
             <li>
-              <button
-                type="button"
-                onClick={() => void onSignOut()}
-                className={`${ITEM} w-full border-transparent text-left text-muted hover:bg-surface-soft hover:text-ink`}
-              >
-                <LogOut aria-hidden="true" className="size-5" strokeWidth={1.75} />
-                {t("account.signOut")}
-              </button>
+              {status === "signedIn" ? (
+                <button
+                  type="button"
+                  onClick={() => void onSignOut()}
+                  className={`${ITEM} w-full border-transparent text-left text-muted hover:bg-surface-soft hover:text-ink`}
+                >
+                  <LogOut aria-hidden="true" className="size-5" strokeWidth={1.75} />
+                  {t("account.signOut")}
+                </button>
+              ) : (
+                <NavLink to="/login" onClick={close} className={linkClass}>
+                  <LogIn aria-hidden="true" className="size-5" strokeWidth={1.75} />
+                  {t("account.signIn")}
+                </NavLink>
+              )}
             </li>
           </ul>
         </nav>

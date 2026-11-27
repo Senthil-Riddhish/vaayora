@@ -1,4 +1,4 @@
-export const DEFAULT_SIGNED_IN_PATH = "/dashboard";
+export const DEFAULT_SIGNED_IN_PATH = "/";
 
 // Control characters and backslashes are stripped or reinterpreted by URL parsing
 // (e.g. "/\t/evil.example" resolves to https://evil.example), so reject them outright.

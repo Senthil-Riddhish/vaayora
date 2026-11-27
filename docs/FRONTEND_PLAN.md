@@ -88,7 +88,12 @@ Signed-in users opening `/` go straight to `/dashboard`.
 
 ## 4. Page designs
 
-### 4.1 Landing (`/`, signed out) — the first panel a visitor sees
+> **Updated 2026-11-27:** the separate Landing page is replaced by the **public Dashboard as the
+> home page (`/`)**. The welcome content below becomes a one-line **welcome strip** at the top of
+> the Dashboard for signed-out visitors. Family and Impact show a **sign-in prompt** to guests;
+> Chat allows general air questions to guests (P5). See `IMPLEMENTATION_PLAN.md` §4 and §11a.
+
+### 4.1 Landing (`/`, signed out) — superseded by the welcome strip on the public Dashboard
 
 Goal: be useful in 5 seconds (show today's air) and explain the value, then ask to sign in.
 
@@ -322,3 +327,18 @@ charts with table view, AQI always number + word + icon, `<html lang>` follows l
 2. **Dashboard search pill (4.4)**: 3-segment "Where · When · Who" pill with the Rausch orb.
 3. **Chat suggestions (4.7)**: left rail on desktop; chips above the input on mobile.
 4. **Member avatars**: letter circles from the nickname (A, B, C).
+
+### Decisions (confirmed 2026-11-27) — public site, family behind login
+
+5. **Home page**: the public Dashboard is `/` for everyone (replaces decision 1). Guests see a
+   short welcome strip at the top (what Vaayora does + Sign in); it disappears after sign-in.
+   No separate welcome page. `/dashboard` redirects to `/`.
+6. **Locked sections**: Family and Impact show a `SignInPrompt` card to guests (lock icon, one
+   sentence, Sign in button that returns to the same page) instead of redirecting to `/login`.
+   Settings shows only the language choice to guests.
+7. **Guest chat (P5)**: general air questions without login, ~10 messages/hour; family questions
+   get a sign-in reply built by code (no AI call, no family data loaded).
+8. **Search pill**: guests and P2 get "Where · When"; "Who" is added when family data exists.
+9. **Default location**: Delhi shown immediately; GPS permission asked only when the user taps
+   "Use my location". Guest location is stored in the browser only.
+10. **Forecast chart**: Recharts, lazy-loaded on the Dashboard, with table view and text summary.

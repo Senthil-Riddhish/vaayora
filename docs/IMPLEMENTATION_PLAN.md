@@ -173,21 +173,36 @@ Impact** (active tab = 2 px ink underline) · location pill + **language selecto
 (`English | हिन्दी`)** + account menu right (Settings, Sign out). Below 744 px: logo + language
 selector + hamburger sheet. The Login page shows the same top bar with the language selector.
 
-| Route | Page | Auth | Content |
-|---|---|---|---|
-| `/` | Landing | public | Headline, city search / GPS, live AQI card, "how it helps", Sign in (signed-in users → `/dashboard`) |
-| `/login` | Login | public | Email + password sign-in / sign-up, reset link |
-| `/onboarding` | Onboarding | yes | Step 1 consent (DPDP) → step 2 location → step 3 add first member(s) |
-| `/dashboard` | Dashboard | yes | Where·When·Who search pill, current AQI, today's advice, 72 h forecast, plan per member, pollutants, impact teaser |
-| `/family` | Family | yes | Member cards, add/edit/delete member |
-| `/family/:memberId` | Member plan | yes | Full daily plan + hourly risk chart for one member |
-| `/chat` | Chat | yes | Conversation, suggested questions |
-| `/impact` | Impact | yes | Low-emission choices with exposure avoided / CO₂ saved; mark as done |
-| `/settings` | Settings | yes | Home location, language (same as top-bar selector), privacy & consent, delete account |
-| `*` | Not found | public | Link back home |
+### Access model (updated 2026-11-27): public air data, family behind login
 
-Flow: `/` Landing → `/login` → first login → `/onboarding` (until consent + location + ≥ 1
-member exist) → `/dashboard`. Opening a protected page while signed out → `/login` with return path.
+Air quality is public information, so the site is open to everyone; only family and personal
+data needs a login. All four sections are visible in the top bar for everyone. A locked section
+shows a `SignInPrompt` card (lock icon, one sentence, Rausch **Sign in** button that returns to
+the same page) instead of redirecting.
+
+| Route | Page | Signed out (guest) | Signed in (adds) |
+|---|---|---|---|
+| `/` | **Dashboard (home)** | Welcome strip (what Vaayora does + Sign in), Where·When search pill, AQI hero card, today's general advice, 72 h forecast chart + table, pollutants, weather | Greeting, saved home location, "Who" segment, family plan cards, impact teaser; welcome strip hidden |
+| `/dashboard` | — | redirects to `/` | redirects to `/` |
+| `/login` | Login | Email + password sign-in / sign-up, reset link | (redirects to `/`) |
+| `/reset-password` | Reset password | from the reset email | |
+| `/onboarding` | Onboarding | → `/login` | Step 1 consent (DPDP) → step 2 location → step 3 add first member(s) |
+| `/family` | Family | `SignInPrompt` | Member cards, add/edit/delete member |
+| `/family/:memberId` | Member plan | `SignInPrompt` | Full daily plan + hourly risk chart for one member |
+| `/chat` | Chat | General air questions only (~10 messages/hour per IP); family questions get a sign-in reply built by code, no LLM call | Personal questions about the family |
+| `/impact` | Impact | `SignInPrompt` (public calculator may come in P4) | Low-emission choices with exposure avoided / CO₂ saved; mark as done |
+| `/settings` | Settings | Language only + Sign in | Home location, language, privacy & consent, delete account |
+| `*` | Not found | Link back home | |
+
+Guest location (search or GPS) is kept **only in the browser** (localStorage), never on the server.
+Default for a first visit: **Delhi**, shown immediately; GPS permission is asked only when the user
+taps "Use my location".
+
+**Chat access is enforced by code, not by the AI**: the backend checks the login token first; a
+guest request never loads family data, so the LLM cannot reveal it (see §9).
+
+Flow: `/` Dashboard (public) → Sign in → first login → `/onboarding` (until consent + location +
+≥ 1 member exist) → `/`.
 
 ---
 
@@ -217,9 +232,10 @@ AQI category colours (CPCB standard) are used only for AQI data; the design acce
 
 ## 6. Backend: services & API endpoints
 
-All responses are Pydantic models; errors use `{error: {code, message}}`. All routes except
-`/health`, `/geo/search` and `/aqi/current` require a valid Supabase JWT. The two public data
-routes serve the Landing page: no personal data, stricter per-IP rate limit, cached per grid cell.
+All responses are Pydantic models; errors use `{error: {code, message}}`. **Public** routes:
+`/health`, `/geo/search`, `/aqi/current`, `/aqi/forecast`, and `/chat` in guest mode. They carry
+no personal data, have a per-IP rate limit and are cached per grid cell. **Every other route
+requires a valid Supabase JWT** (verification added in P3 with the first family endpoints).
 
 | Method & path | Request | Response | Notes |
 |---|---|---|---|
@@ -236,7 +252,7 @@ routes serve the Landing page: no personal data, stricter per-IP rate limit, cac
 | `GET /plans/{member_id}` | `date?` | `MemberPlan` + hourly risk | |
 | `GET /impact/options` | `member_id?` | `[ImpactOption]` | computed from commute mode, distances, factors |
 | `POST /impact/actions` | option id | `ActionLog` | stores chosen action + computed savings |
-| `POST /chat` | `{message, history[≤4], language: "en"/"hi"}` | `{reply, facts, chart?, sources, disclaimer?, mode: "fast"/"llm"/"template", language}` | rate-limited per user; `reply` and `disclaimer` in the requested language |
+| `POST /chat` | `{message, history[≤4], language: "en"/"hi", lat?, lon?}` | `{reply, facts, chart?, sources, disclaimer?, mode: "fast"/"llm"/"template", language}` | JWT optional. Guest: general air intents only, ~10/hour per IP, family intents → code-built sign-in reply (no LLM). Signed in: rate-limited per user, family facts loaded. `reply` and `disclaimer` in the requested language |
 
 Language in the API
 - Structured endpoints (`/aqi`, `/plans`, `/impact`) return **codes + numbers**, not sentences
@@ -343,8 +359,10 @@ message ─► keywords.py ──match──► executor ─► templates/format
 ## 10. Dependencies & configuration
 
 Backend (Python 3.12 via `uv`)
-- Runtime: `fastapi`, `uvicorn[standard]`, `pydantic`, `pydantic-settings`, `httpx`, `tenacity`,
-  `asyncpg`, `litellm`, `pyyaml`, `cryptography`, `pyjwt[crypto]`, `slowapi` (rate limit)
+- Runtime: `fastapi`, `uvicorn[standard]`, `pydantic`, `pydantic-settings`, `httpx`,
+  `asyncpg`, `litellm`, `pyyaml`, `cryptography`, `pyjwt[crypto]`. Retry/backoff
+  (`tools/base.py`) and the rate limiter (`ratelimit.py`) are small in-house helpers instead of
+  `tenacity`/`slowapi` (decided in P2: fewer deps, easier to test)
 - Dev: `pytest`, `pytest-asyncio`, `pytest-cov`, `respx`, `ruff`, `mypy`, `pip-audit`, `pre-commit`
 - Deferred: `pandas`, `numpy`, `scikit-learn`, `fastembed` (not needed until trends/RAG)
 
@@ -383,7 +401,7 @@ I stop at the end of every phase for your OK before starting the next.
 |---|---|---|
 | **P0 Tooling** | Fix the two hooks, `check_env.py`, `uv` + Python 3.12, `git init`, pre-commit, CI skeleton, generate encryption key (you run the command) | `python3 scripts/check_env.py` all green; first commit with hooks |
 | **P1 Scaffold** | FastAPI app, config, `/health`, CORS, logging, errors. Vite + React + TS + Tailwind with design tokens, layout, `TopNav`, `LanguageSelector`, routing, i18n (en + hi), Supabase login page, `RequireAuth` | You can sign up / sign in, switch English ↔ हिन्दी, and see an empty dashboard in the design style |
-| **P2 Air data** | `tools/` (Open-Meteo, geocoding, OpenAQ), CPCB AQI compute, grid cells, cache table, `/geo`, `/aqi/*`. Dashboard: location pill, `AqiHeroCard`, `PollutantGrid`, `WeatherStrip`, forecast chart + table | Real Delhi AQI + 72 h forecast with source + timestamp |
+| **P2 Air data + public site** | `tools/` (Open-Meteo, geocoding, OpenAQ), CPCB AQI compute, grid cells, cache table, `/geo`, `/aqi/*`. Public Dashboard as home with welcome strip, Where·When pill, `AqiHeroCard`, advice card, forecast chart + table, `PollutantGrid`, `WeatherStrip`; `SignInPrompt` for locked sections. Details: §11a | Anyone opening the site sees real Delhi AQI + 72 h forecast with source + timestamp |
 | **P3 Family & privacy** | Migrations + RLS, JWT verification, profiles, members CRUD, encryption, consent, `DELETE /me`. Onboarding, Family page, Settings | Add family members; delete account wipes everything |
 | **P4 Plans & impact** | `risk`, `exposure`, `daily_plan`, `impact` + emission factors; `/plans`, `/impact`. `MemberPlanCard`, Member plan page, Impact page | Per-member daily plan + impact cards from real forecast |
 | **P5 AI chat** | LLM gateway (providers.yaml, quota, circuit, privacy), orchestrator, templates (en + hi), `/chat` with `language`. Chat page | Ask "Can I take Dad for a walk this evening?" and get a best window + chart — in English, or in Hindi when हिन्दी is selected |
@@ -391,6 +409,57 @@ I stop at the end of every phase for your OK before starting the next.
 
 Each phase adds its English and Hindi text together (no "translate later" backlog); a test fails
 if a key is missing from either file.
+
+### 11a. Phase 2 in detail: air data + public site (decisions confirmed 2026-11-27)
+
+Decisions: public Dashboard is the home page with a welcome strip for guests · Impact and Family
+show a sign-in prompt to guests · guest chat allowed later (P5), ~10 messages/hour · Claude runs
+the cache migration after showing the SQL · Recharts for the forecast · default Delhi, GPS only
+on tap.
+
+**Backend**
+
+| File | What it does |
+|---|---|
+| `compute/grid.py` | lat/lon → 0.1° grid cell (≈ 11 km); used for privacy and as the cache key |
+| `compute/aqi.py` | **Indian AQI (CPCB NAQI)** from concentrations: official breakpoints for PM2.5, PM10, NO₂, SO₂, CO, O₃; 24 h averages for PM/NO₂/SO₂ and 8 h max for CO/O₃ from hourly data; at least 3 pollutants incl. PM2.5 or PM10; overall AQI = max sub-index; returns category + dominant pollutant. Tested against CPCB worked examples and every breakpoint edge |
+| `compute/advice.py` | Public, non-personal advice: CPCB health statement for the category, and the cleanest daytime window today (lowest-AQI hours, from the forecast). No member data |
+| `tools/openmeteo.py` | Air-quality (hourly pollutants, past 24 h + 72 h forecast) and weather (wind, temperature, boundary-layer height). No key |
+| `tools/geocode.py` | Open-Meteo city search (English + Hindi names) |
+| `tools/openaq.py` | Nearest station within ~10 km (incl. CPCB) and its last 24 h hourly values; used for "now" only if it has ≥ 16 of 24 hours (CPCB minimum), otherwise Open-Meteo |
+| `db/pool.py`, `db/cache.py` | asyncpg pool on `DATABASE_URL` (pooler-safe settings); `get/set` with `expires_at` |
+| `db/migrations/0001_cache.sql` + `scripts/migrate.py` | Creates `schema_migrations` and `cache`. **RLS on, no policies**, so the public anon key can never read it via Supabase's REST API; only the backend's DB connection can |
+| `api/geo.py`, `api/aqi.py` | `GET /geo/search`, `GET /aqi/current`, `GET /aqi/forecast`: public, per-IP rate limit, cached per grid cell (current 30 min, forecast 60 min, geocoding 24 h) |
+
+Each tool: timeout, retry with backoff only on timeouts/429/5xx, typed `ToolError`, and a
+fallback in the caller. If the cache DB is down, the API still works (cache is skipped).
+If every source fails, the last cached reading is returned with `is_stale: true`.
+Every reading carries `source`, `station?`, `observed_at` (UTC) and `is_stale` (> 2 h).
+
+**Frontend**
+
+| Piece | What it does |
+|---|---|
+| Routes | `/` = Dashboard (public); `/dashboard` → `/`; Landing page removed (content moves into the welcome strip); after sign-in → back to where you were, default `/` |
+| `WelcomeStrip` | Guests only: one line on what Vaayora does + Sign in; hidden when signed in |
+| `LocationSearchPill` | "Where" (city search with suggestions, "Use my location") + "When" (Today / Tomorrow). "Who" arrives with family data in P3/P4 |
+| `AqiHeroCard` | Big AQI number, category word + icon (never colour alone), dominant pollutant, source + station + "updated 12 min ago", stale badge |
+| `AdviceCard` | Today's general advice: category health statement + cleanest window; "not medical advice" line |
+| `ForecastChart` | Recharts bars for 72 h coloured by CPCB category, best window marked; **Table** toggle and one-sentence text summary; lazy-loaded |
+| `PollutantGrid`, `WeatherStrip` | Six pollutants with units, dominant highlighted; wind, temperature, boundary layer with a plain "why today" line |
+| `SignInPrompt` | Replaces the redirect on Family / Impact (and Settings' account part) for guests |
+| `lib/api.ts` | Only place that calls `fetch`; types generated from the backend OpenAPI (`npm run gen:api`); `@tanstack/react-query` for caching/retries |
+| Guest location | Saved in localStorage only; Delhi by default |
+
+Loading = skeletons in the final shapes; errors = plain message + Retry; English and Hindi for
+every string (AQI categories and health statements in both).
+
+**Tests**: written first. Backend: AQI breakpoints/edges, averaging, grid, each tool with respx
+fixtures (success, timeout, 429, bad data), fallback chain, cache hit/miss/DB-down, rate limit,
+endpoints. Frontend: components with MSW, guest vs signed-in views, chart/table toggle, axe,
+both languages. Coverage ≥ 85 % overall, ≥ 95 % `compute/`.
+
+**Out of scope for P2**: family plans, Who segment, impact numbers, chat (P3–P5).
 
 ---
 

@@ -25,7 +25,9 @@ describe("LanguageSelector", () => {
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
       "इस सर्दी, समझदारी से साँस लें।",
     );
-    expect(screen.getByRole("link", { name: "साइन इन" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "परिवार की योजना के लिए साइन इन करें" }),
+    ).toBeInTheDocument();
     expect(screen.getByRole("group", { name: "भाषा" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "हिन्दी" })).toHaveAttribute("aria-pressed", "true");
     expect(document.documentElement.lang).toBe("hi");
@@ -46,7 +48,7 @@ describe("LanguageSelector", () => {
 
   it("translates the signed-in navigation too", async () => {
     const user = userEvent.setup();
-    renderApp("/dashboard", authState("signedIn"));
+    renderApp("/", authState("signedIn"));
     await screen.findByRole("navigation", { name: "Main" });
     await user.click(screen.getByRole("button", { name: "हिन्दी" }));
     expect(screen.getByRole("navigation", { name: "मुख्य" })).toBeInTheDocument();

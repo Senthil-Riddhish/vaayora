@@ -1,0 +1,274 @@
+"""Air-quality service: cache → live sources → compute → cache, with fallbacks.
+
+Order for "now": OpenAQ ground station within 10 km (if it meets CPCB's data minimums)
+→ Open-Meteo model → last cached reading marked stale. Forecast: Open-Meteo → stale cache.
+Only grid-cell centres are ever sent to external APIs, never the user's exact location.
+"""
+
+import asyncio
+import hashlib
+import logging
+import weakref
+from dataclasses import dataclass, field
+from datetime import UTC, datetime, timedelta
+from typing import Literal
+
+import httpx
+
+from app.compute import advice
+from app.compute.aqi import aqi_at, hourly_estimate_at
+from app.compute.grid import GridCell
+from app.db.cache import Cache
+from app.errors import AppError
+from app.models.air import (
+    POLLUTANTS,
+    AqiReading,
+    Forecast,
+    HourlyAqi,
+    HourlySeries,
+    HourlyWeather,
+    Place,
+    WeatherNow,
+)
+from app.ratelimit import RateLimiter
+from app.tools import geocode, openaq, openmeteo
+from app.tools.base import DEFAULT_RETRY, RetryPolicy, ToolError
+
+logger = logging.getLogger(__name__)
+
+STALE_AFTER = timedelta(hours=2)
+STATION_MAX_AGE = timedelta(hours=3)  # older PM data -> use the model instead
+# Shared free OpenAQ quota (~60 calls/min, ~2000/h) for ALL users: one lookup costs up to 8 calls.
+OPENAQ_CALLS_PER_LOOKUP = 8
+OPENAQ_BUDGET_PER_MIN = 48
+OPENAQ_BUDGET_PER_HOUR = 1600
+CURRENT_TTL = timedelta(minutes=30)
+FORECAST_TTL = timedelta(minutes=60)
+GEO_TTL = timedelta(hours=24)
+FORECAST_HOURS = 72
+CACHE_VERSION = "v1"
+
+
+class DataUnavailable(AppError):
+    status_code = 503
+    code = "air_data_unavailable"
+
+
+@dataclass
+class AirService:
+    client: httpx.AsyncClient
+    cache: Cache
+    openaq_key: str | None
+    retry: RetryPolicy = DEFAULT_RETRY
+    openaq_minute: RateLimiter = field(
+        default_factory=lambda: RateLimiter(OPENAQ_BUDGET_PER_MIN, 60)
+    )
+    openaq_hour: RateLimiter = field(
+        default_factory=lambda: RateLimiter(OPENAQ_BUDGET_PER_HOUR, 3600)
+    )
+    # One fetch per key at a time: concurrent misses for the same cell wait and reuse it.
+    _locks: weakref.WeakValueDictionary[str, asyncio.Lock] = field(
+        default_factory=weakref.WeakValueDictionary
+    )
+
+    def _lock(self, key: str) -> asyncio.Lock:
+        lock = self._locks.get(key)
+        if lock is None:
+            lock = asyncio.Lock()
+            self._locks[key] = lock
+        return lock
+
+    def _openaq_budget_allows(self) -> bool:
+        cost = OPENAQ_CALLS_PER_LOOKUP
+        return self.openaq_minute.allow("all", cost) and self.openaq_hour.allow("all", cost)
+
+    # ---------- Open-Meteo (shared by forecast and the "now" fallback) ----------
+
+    async def _open_meteo(self, cell: GridCell) -> tuple[openmeteo.OpenMeteoData, datetime, bool]:
+        """(data, fetched_at, served_from_expired_cache)."""
+        key = f"om:{CACHE_VERSION}:{cell.id}"
+        async with self._lock(key):
+            return await self._open_meteo_locked(cell, key)
+
+    async def _open_meteo_locked(
+        self, cell: GridCell, key: str
+    ) -> tuple[openmeteo.OpenMeteoData, datetime, bool]:
+        now = datetime.now(UTC)
+        entry = await self.cache.get(key)
+        if entry is not None and entry.is_fresh(now):
+            return openmeteo.OpenMeteoData.model_validate(entry.value), entry.updated_at, False
+        try:
+            lat, lon = cell.center
+            data = await openmeteo.fetch(self.client, lat, lon, retry=self.retry)
+        except ToolError:
+            if entry is not None:
+                return openmeteo.OpenMeteoData.model_validate(entry.value), entry.updated_at, True
+            raise DataUnavailable("Air-quality data is unavailable right now.") from None
+        await self.cache.set(key, data.model_dump(mode="json"), FORECAST_TTL)
+        return data, now, False
+
+    # ---------- Forecast ----------
+
+    async def forecast(self, cell: GridCell) -> Forecast:
+        data, fetched_at, from_expired = await self._open_meteo(cell)
+        now = datetime.now(UTC)
+        hours = _hourly_aqi(data.air, now)[:FORECAST_HOURS]
+        start = hours[0].time if hours else now
+        weather = [w for w in data.weather if w.time >= start][:FORECAST_HOURS]
+        return Forecast(
+            grid_cell=cell.id,
+            timezone=data.timezone,
+            utc_offset_seconds=data.utc_offset_seconds,
+            fetched_at=fetched_at,
+            is_stale=from_expired and now - fetched_at > STALE_AFTER,
+            hours=hours,
+            weather=weather,
+            days=advice.day_outlooks(hours, data.utc_offset_seconds),
+        )
+
+    # ---------- Now ----------
+
+    async def current(self, cell: GridCell) -> AqiReading:
+        key = f"now:{CACHE_VERSION}:{cell.id}"
+        async with self._lock(key):
+            return await self._current_locked(cell, key)
+
+    async def _current_locked(self, cell: GridCell, key: str) -> AqiReading:
+        now = datetime.now(UTC)
+        entry = await self.cache.get(key)
+        if entry is not None and entry.is_fresh(now):
+            return _restale(AqiReading.model_validate(entry.value), now)
+
+        reading = await self._station_reading(cell, now)
+        if reading is None:
+            try:
+                reading = await self._model_reading(cell, now)
+            except DataUnavailable:
+                if entry is not None:
+                    return _restale(AqiReading.model_validate(entry.value), now)
+                raise
+        await self.cache.set(key, reading.model_dump(mode="json"), CURRENT_TTL)
+        return reading
+
+    async def _station_reading(self, cell: GridCell, now: datetime) -> AqiReading | None:
+        if not self.openaq_key or not self._openaq_budget_allows():
+            return None
+        lat, lon = cell.center
+        try:
+            station = await openaq.nearest_station_hours(
+                self.client, self.openaq_key, lat, lon, now=now, retry=self.retry
+            )
+        except ToolError:
+            return None
+        latest = station.pm_latest if station is not None else None
+        if station is None or latest is None or now - latest > STATION_MAX_AGE:
+            return None
+        times = [latest - timedelta(hours=23 - i) for i in range(24)]
+        series = HourlySeries(
+            times=times,
+            values_ugm3={
+                p: [station.hourly_ugm3.get(p, {}).get(t) for t in times] for p in POLLUTANTS
+            },
+        )
+        result = aqi_at(series, 23)
+        if result is None:
+            return None  # not enough hours for CPCB's rules -> use the model instead
+        weather = await self._weather_now(cell, now)
+        return AqiReading(
+            **result.model_dump(),
+            source="openaq",
+            station_name=station.name,
+            station_distance_km=station.distance_km,
+            observed_at=latest,
+            is_stale=now - latest > STALE_AFTER,
+            grid_cell=cell.id,
+            weather=weather,
+            why_today=advice.why_today(weather, result.category),
+        )
+
+    async def _model_reading(self, cell: GridCell, now: datetime) -> AqiReading:
+        data, fetched_at, from_expired = await self._open_meteo(cell)
+        index = _index_at_or_before(data.air.times, now)
+        result = aqi_at(data.air, index) if index is not None else None
+        if result is None or index is None:
+            raise DataUnavailable("Air-quality data is unavailable right now.")
+        observed_at = data.air.times[index]
+        weather = _weather_at(data.weather, observed_at)
+        return AqiReading(
+            **result.model_dump(),
+            source="open_meteo",
+            observed_at=observed_at,
+            is_stale=now - observed_at > STALE_AFTER
+            or (from_expired and now - fetched_at > STALE_AFTER),
+            grid_cell=cell.id,
+            weather=weather,
+            why_today=advice.why_today(weather, result.category),
+        )
+
+    async def _weather_now(self, cell: GridCell, now: datetime) -> WeatherNow | None:
+        try:
+            data, _, _ = await self._open_meteo(cell)
+        except DataUnavailable:
+            return None
+        return _weather_at(data.weather, now)
+
+    # ---------- Geocoding ----------
+
+    async def search_places(self, query: str, language: Literal["en", "hi"]) -> list[Place]:
+        normalised = " ".join(query.split()).lower()
+        # Hashed: search text (possibly an address) is never stored in readable form.
+        digest = hashlib.sha256(normalised.encode("utf-8")).hexdigest()
+        key = f"geo:{CACHE_VERSION}:{language}:{digest}"
+        entry = await self.cache.get(key)
+        if entry is not None and entry.is_fresh(datetime.now(UTC)):
+            return [Place.model_validate(p) for p in entry.value]
+        try:
+            places = await geocode.search(self.client, normalised, language, retry=self.retry)
+        except ToolError:
+            if entry is not None:
+                return [Place.model_validate(p) for p in entry.value]
+            raise DataUnavailable("Place search is unavailable right now.") from None
+        await self.cache.set(key, [p.model_dump(mode="json") for p in places], GEO_TTL)
+        return places
+
+
+def _index_at_or_before(times: list[datetime], moment: datetime) -> int | None:
+    index = None
+    for i, t in enumerate(times):
+        if t <= moment:
+            index = i
+        else:
+            break
+    return index
+
+
+def _hourly_aqi(series: HourlySeries, now: datetime) -> list[HourlyAqi]:
+    """Hourly estimate (that hour's air on the CPCB scale) from the current hour onwards."""
+    start = _index_at_or_before(series.times, now) or 0
+    hours: list[HourlyAqi] = []
+    for i in range(start, len(series.times)):
+        result = hourly_estimate_at(series, i)
+        hours.append(
+            HourlyAqi(
+                time=series.times[i],
+                aqi=result.aqi if result else None,
+                category=result.category if result else None,
+                dominant_pollutant=result.dominant_pollutant if result else None,
+            )
+        )
+    return hours
+
+
+def _weather_at(weather: list[HourlyWeather], moment: datetime) -> WeatherNow | None:
+    index = _index_at_or_before([w.time for w in weather], moment)
+    if index is None:
+        return None
+    w = weather[index]
+    return WeatherNow(
+        temperature_c=w.temperature_c, wind_kmh=w.wind_kmh, boundary_layer_m=w.boundary_layer_m
+    )
+
+
+def _restale(reading: AqiReading, now: datetime) -> AqiReading:
+    """Recompute the stale flag for a cached reading (time has moved on)."""
+    return reading.model_copy(update={"is_stale": now - reading.observed_at > STALE_AFTER})

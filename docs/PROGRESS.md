@@ -5,8 +5,8 @@ Phase details and exit criteria: `docs/WORKFLOW.md` §3.
 
 ## Status
 
-- **Current phase:** 1 — Scaffold (done, PR open)
-- **Next task:** Phase 2 — Air data (Open-Meteo, geocoding, OpenAQ, CPCB AQI, cache, Dashboard + Landing AQI)
+- **Current phase:** 2 — Air data + public site (built, in review)
+- **Next task:** Phase 2 — Air data + public site (plan: `IMPLEMENTATION_PLAN.md` §11a), awaiting PROCEED
 
 ## Phases
 
@@ -32,7 +32,25 @@ Phase details and exit criteria: `docs/WORKFLOW.md` §3.
         on navigation, focus first invalid field, focusable loading buttons, 3:1 input borders,
         Hindi line-heights, unified toggle style, smaller login logo. 32 backend / 78 frontend tests
   - [x] User: create `frontend/.env.local`, try sign-up/sign-in, approve → commit + PR
-- [ ] **2. Data tools** — Open-Meteo, OpenAQ, cache table, CPCB AQI in code
+- [ ] **2. Air data + public site** — Open-Meteo, OpenAQ, cache table, CPCB AQI in code; public Dashboard home, sign-in prompts
+  - [x] Backend: CPCB NAQI compute (24 h / 8 h rules), hourly estimate, grid cells, advice (cleanest
+        window, why-today), Open-Meteo / geocoding / OpenAQ tools with retry + typed errors, two-tier
+        cache (memory + Postgres, DB back-off), stale fallbacks, per-IP rate limits, `/geo/search`,
+        `/aqi/current`, `/aqi/forecast`, migration runner + `0001_cache.sql` (RLS, no policies),
+        `export_openapi`; 144 tests, 99 % coverage, compute 100 %
+  - [x] Frontend: public Dashboard as home (welcome strip, Where·When pill, AQI hero, advice,
+        72 h chart + table, pollutants, weather), SignInPrompt for Family/Impact/Settings account,
+        guest nav, generated API types, React Query, MSW tests; 107 tests incl. axe; en + hi
+  - [x] Visual QA with live data at 320/768/1280/1440 in both languages, no overflow
+  - [x] `DATABASE_URL` switched to the Session pooler; `0001_cache.sql` applied (RLS on, anon/authenticated no access); live cache verified (repeat request 4 s → 0.02 s)
+  - [x] Reviews (security, a11y, domain) and fixes: no exact coordinates anywhere (browser
+        sends grid-cell centre; access logs drop query strings), forged-XFF-proof rate limits with
+        eviction, bounded LRU cache, hashed search keys, global OpenAQ budget + single-flight,
+        robust OpenAQ parsing, PM-based station freshness (> 3 h → model), plausibility limits,
+        ventilation-index "why", exact CPCB health text, child/heart-safe mask tips, 112/108,
+        "hourly estimate" labels, forecast source + time, combobox APG fixes, focus ring, bar
+        outlines, live-region results; backend 157 tests (99 %), frontend 114 tests
+  - [ ] User OK → commit + PR
 - [ ] **3. Database & auth** — migrations, RLS, auth, family/member CRUD, encryption, consent, `DELETE /me`
 - [ ] **4. Compute** — risk, exposure, impact, purifier
 - [ ] **5. LLM gateway** — providers.yaml, quota, circuit breaker, privacy filter, templates
@@ -54,6 +72,10 @@ Phase details and exit criteria: `docs/WORKFLOW.md` §3.
 - **User, Supabase dashboard:** Auth → minimum password length 8 + leaked-password protection;
   URL Configuration → Redirect URLs only exact origins (localhost:5173 now, production later), no wildcards.
 - `index.html` meta description stays English (SEO only, not visible UI).
+- **P10:** run uvicorn with `TRUSTED_PROXY_HOPS=1` (Render) and WITHOUT `--forwarded-allow-ips='*'`;
+  daily job also runs `delete from public.cache where expires_at < now() - interval '7 days'`.
+- Nav label "Dashboard" kept (agreed in P1) though it is now the public home; revisit if wanted.
+- Hindi times show Latin digits and "am/pm" (browser default for hi-IN); accepted for now.
 
 ## Decisions log
 
@@ -80,3 +102,24 @@ Short notes here; longer reasoning in `docs/decisions/NNNN-title.md`.
   (Confirm email off); to be made neutral before launch (see Open items).
 - 2026-11-26 — `APP_ENV` defaults to `production` (docs hidden, HSTS on) so a missing variable
   on Render fails safe; local `.env` sets `development`.
+- 2026-11-27 — Access model: air data public (Dashboard is home `/`), family data behind login;
+  locked sections show a sign-in prompt instead of redirecting; guest chat limited to general air
+  questions (enforced by code before any AI call). Landing page replaced by a welcome strip.
+- 2026-11-27 — Forecast chart and "cleanest window" use an **hourly estimate** (that hour's
+  concentrations on the CPCB scale); the headline "AQI now" stays the official 24-h CPCB value.
+  The 24-h average flattens the daily cycle (live Delhi: 162 at 4 pm vs 399 at 10 pm hourly, but
+  315 vs 326 averaged). User decision.
+- 2026-11-27 — CPCB Severe band (open-ended in the table) extended with the Very Poor slope,
+  capped at 500.
+- 2026-11-27 — OpenAQ: only stations that reported in the last 3 h, mass-unit sensors only
+  (CPCB ppb labels are unreliable), ≥ 16 of 24 hours, else Open-Meteo model.
+- 2026-11-27 — Cache = memory tier in front of Postgres; DB failure pauses DB use for 60 s so
+  requests stay fast. Rate limits: 60/min (AQI), 30/min (search) per IP, in memory.
+- 2026-11-27 — Retry and rate limiting are in-house helpers (no `tenacity` / `slowapi`).
+- 2026-11-27 — `openapi-typescript` declares a TS 5 peer; `overrides` lets it use our TS 6.
+- 2026-11-27 — Supabase `DATABASE_URL` must be the Session pooler: the direct host is IPv6-only.
+- 2026-11-27 — Bundle: Phase 1's 103 KB was understated (no Supabase env at build, so Supabase was
+  tree-shaken). Real initial JS now 167 KB gzip (Supabase ~50 KB, React Query ~13 KB); Recharts is
+  a separate 116 KB lazy chunk. Possible saving: use `@supabase/auth-js` only (~35 KB).
+- 2026-11-27 — Station vs model: keep the CPCB station (measured) when its PM data is ≤ 3 h old,
+  with an explanatory delay badge; the model would usually understate winter smog (domain review).

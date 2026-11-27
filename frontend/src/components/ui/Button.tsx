@@ -5,7 +5,7 @@ type Variant = "primary" | "secondary" | "tertiary";
 type Size = "md" | "sm";
 
 const BASE =
-  "inline-flex items-center justify-center gap-2 rounded-sm whitespace-nowrap transition-colors duration-150 disabled:cursor-not-allowed aria-busy:cursor-progress";
+  "inline-flex items-center justify-center gap-2 rounded-sm transition-colors duration-150 disabled:cursor-not-allowed aria-busy:cursor-progress";
 
 const VARIANTS: Record<Variant, string> = {
   // design: button-primary / -active / -disabled
@@ -19,8 +19,14 @@ const VARIANTS: Record<Variant, string> = {
 };
 
 const SIZES: Record<Size, string> = {
-  md: "h-12 text-button-md",
-  sm: "h-11 text-button-sm",
+  md: "h-12 whitespace-nowrap text-button-md",
+  sm: "h-11 whitespace-nowrap text-button-sm",
+};
+
+/** `wrap`: long labels may break onto two lines on small screens (height grows, ≥ 44 px). */
+const WRAP_SIZES: Record<Size, string> = {
+  md: "min-h-12 py-2 text-center text-button-md",
+  sm: "min-h-11 py-2 text-center text-button-sm",
 };
 
 const PADDING: Record<Variant, Record<Size, string>> = {
@@ -29,10 +35,14 @@ const PADDING: Record<Variant, Record<Size, string>> = {
   tertiary: { md: "px-2", sm: "px-2" },
 };
 
-export function buttonClasses(variant: Variant = "primary", size: Size = "md", extra = ""): string {
-  return [BASE, VARIANTS[variant], SIZES[size], PADDING[variant][size], extra]
-    .filter(Boolean)
-    .join(" ");
+export function buttonClasses(
+  variant: Variant = "primary",
+  size: Size = "md",
+  extra = "",
+  wrap = false,
+): string {
+  const sizing = wrap ? WRAP_SIZES[size] : SIZES[size];
+  return [BASE, VARIANTS[variant], sizing, PADDING[variant][size], extra].filter(Boolean).join(" ");
 }
 
 interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
@@ -92,18 +102,21 @@ interface ButtonLinkProps extends LinkProps {
   variant?: Variant;
   size?: Size;
   icon?: ReactNode;
+  /** Allow a long label to wrap onto two lines on small screens. */
+  wrap?: boolean;
 }
 
 export function ButtonLink({
   variant = "primary",
   size = "md",
   icon,
+  wrap = false,
   className = "",
   children,
   ...rest
 }: ButtonLinkProps) {
   return (
-    <Link className={buttonClasses(variant, size, className)} {...rest}>
+    <Link className={buttonClasses(variant, size, className, wrap)} {...rest}>
       <span>{children}</span>
       {icon}
     </Link>
