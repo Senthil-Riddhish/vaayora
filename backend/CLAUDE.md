@@ -32,7 +32,7 @@ Loaded when working in `backend/`. Root `CLAUDE.md` rules still apply; quality g
 ## Commands
 ```bash
 uv venv --python 3.12 && source .venv/bin/activate
-uv pip install -r requirements.txt
+uv pip install -r requirements.txt -r requirements-dev.txt
 uvicorn app.main:app --reload --port 8000
 pytest -q --cov=app
 ruff check . && ruff format . && mypy --strict app/

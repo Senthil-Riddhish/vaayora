@@ -1,0 +1,120 @@
+import type { ButtonHTMLAttributes, MouseEvent, ReactNode } from "react";
+import { Link, type LinkProps } from "react-router";
+
+type Variant = "primary" | "secondary" | "tertiary";
+type Size = "md" | "sm";
+
+const BASE =
+  "inline-flex items-center justify-center gap-2 rounded-sm whitespace-nowrap transition-colors duration-150 disabled:cursor-not-allowed aria-busy:cursor-progress";
+
+const VARIANTS: Record<Variant, string> = {
+  // design: button-primary / -active / -disabled
+  primary:
+    "bg-primary text-on-primary active:bg-primary-active disabled:bg-primary-disabled disabled:active:bg-primary-disabled",
+  // design: button-secondary (white fill, 1px ink outline)
+  secondary:
+    "bg-canvas text-ink border border-ink hover:bg-surface-soft disabled:border-border-strong disabled:text-muted",
+  // design: button-tertiary-text (underlined on hover)
+  tertiary: "bg-transparent text-ink underline-offset-4 hover:underline disabled:text-muted",
+};
+
+const SIZES: Record<Size, string> = {
+  md: "h-12 text-button-md",
+  sm: "h-11 text-button-sm",
+};
+
+const PADDING: Record<Variant, Record<Size, string>> = {
+  primary: { md: "px-6", sm: "px-5" },
+  secondary: { md: "px-6", sm: "px-5" },
+  tertiary: { md: "px-2", sm: "px-2" },
+};
+
+export function buttonClasses(variant: Variant = "primary", size: Size = "md", extra = ""): string {
+  return [BASE, VARIANTS[variant], SIZES[size], PADDING[variant][size], extra]
+    .filter(Boolean)
+    .join(" ");
+}
+
+interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
+  variant?: Variant;
+  size?: Size;
+  loading?: boolean;
+  loadingLabel?: string;
+  icon?: ReactNode;
+  fullWidth?: boolean;
+}
+
+/**
+ * While `loading`, the button stays focusable (aria-disabled, not native `disabled`) so keyboard
+ * focus is not lost, keeps its normal colours so the label stays readable, and ignores clicks
+ * (including form submission).
+ */
+export function Button({
+  variant = "primary",
+  size = "md",
+  loading = false,
+  loadingLabel,
+  icon,
+  fullWidth = false,
+  className = "",
+  children,
+  disabled,
+  onClick,
+  type = "button",
+  ...rest
+}: ButtonProps) {
+  const inactive = loading || Boolean(disabled);
+  const handleClick = (event: MouseEvent<HTMLButtonElement>) => {
+    if (inactive) {
+      event.preventDefault();
+      return;
+    }
+    onClick?.(event);
+  };
+
+  return (
+    <button
+      type={type}
+      className={buttonClasses(variant, size, `${fullWidth ? "w-full" : ""} ${className}`)}
+      disabled={disabled && !loading ? true : undefined}
+      aria-disabled={inactive || undefined}
+      aria-busy={loading || undefined}
+      onClick={handleClick}
+      {...rest}
+    >
+      {loading ? <Spinner /> : icon}
+      <span>{loading && loadingLabel ? loadingLabel : children}</span>
+    </button>
+  );
+}
+
+interface ButtonLinkProps extends LinkProps {
+  variant?: Variant;
+  size?: Size;
+  icon?: ReactNode;
+}
+
+export function ButtonLink({
+  variant = "primary",
+  size = "md",
+  icon,
+  className = "",
+  children,
+  ...rest
+}: ButtonLinkProps) {
+  return (
+    <Link className={buttonClasses(variant, size, className)} {...rest}>
+      <span>{children}</span>
+      {icon}
+    </Link>
+  );
+}
+
+function Spinner() {
+  return (
+    <span
+      aria-hidden="true"
+      className="size-4 rounded-full border-2 border-current border-t-transparent motion-safe:animate-spin"
+    />
+  );
+}

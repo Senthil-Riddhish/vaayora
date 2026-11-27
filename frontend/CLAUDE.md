@@ -24,7 +24,12 @@ Loaded when working in `frontend/`. Root `CLAUDE.md` rules still apply; quality 
 
 ## Rules
 - TypeScript `strict`; no `any`. API types are generated from the backend OpenAPI schema
-  (`npm run gen:api`), never hand-written.
+  (`npm run gen:api`, added in P2), never hand-written.
+- Design tokens live in `src/styles/index.css` (`@theme`, Tailwind v4). Use token classes only
+  (`bg-primary`, `text-ink`, `text-display-xl`, `rounded-md`, `shadow-float`, `tablet:`/`desktop:`
+  breakpoints at 744 / 1128 px) — never raw hex colours, and no font sizes, radii or shadows
+  outside the design scale (reading widths like `max-w-[60ch]` are fine).
+- Every page sets its tab title with `useDocumentTitle()` and has exactly one `<h1>`.
 - All user-facing text goes through i18n (`src/i18n/en.json`, `src/i18n/hi.json`). Add both keys
   in the same change. `<html lang>` follows the active language.
 - English is the default. The `LanguageSelector` in the top bar (every page, including Login)

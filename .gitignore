@@ -17,6 +17,11 @@ venv/
 node_modules/
 frontend/dist/
 .vite/
+frontend/test-results/
+frontend/playwright-report/
+frontend/coverage/
+.coverage
+coverage.xml
 
 # Claude Code personal settings (shared settings.json is committed)
 .claude/settings.local.json
