@@ -1,14 +1,47 @@
 """FastAPI application factory: settings, logging, CORS, security headers, errors, routers."""
 
+import logging
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
+import httpx
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app import __version__
-from app.api import health
+from app.api import aqi, geo, health
 from app.config import Settings, get_settings
+from app.db.cache import Cache, MemoryCache, PostgresCache
+from app.db.pool import create_pool
 from app.errors import register_error_handlers
 from app.logging import configure_logging
+from app.ratelimit import RateLimiter
 from app.security import SecurityHeadersMiddleware
+from app.services.air import AirService
+
+logger = logging.getLogger(__name__)
+
+USER_AGENT = f"Vaayora/{__version__} (air-quality assistant)"
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    """Create shared clients once; a missing/unreachable DB only disables the cache."""
+    settings: Settings = app.state.settings
+    pool = None
+    try:
+        pool = await create_pool(settings)
+    except (OSError, TimeoutError, Exception) as exc:
+        logger.warning("database unavailable, cache disabled: %s", type(exc).__name__)
+    cache: Cache = PostgresCache(pool) if pool is not None else MemoryCache()
+    async with httpx.AsyncClient(headers={"User-Agent": USER_AGENT}) as client:
+        key = settings.openaq_api_key.get_secret_value() if settings.openaq_api_key else None
+        app.state.air_service = AirService(client=client, cache=cache, openaq_key=key)
+        try:
+            yield
+        finally:
+            if pool is not None:
+                await pool.close()
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -22,7 +55,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         docs_url=None if is_prod else "/docs",
         redoc_url=None,
         openapi_url=None if is_prod else "/openapi.json",
+        lifespan=lifespan,
     )
+    app.state.settings = settings
+    app.state.limiters = {
+        "aqi": RateLimiter(limit=60, window_s=60),
+        "geo": RateLimiter(limit=30, window_s=60),
+    }
 
     app.add_middleware(SecurityHeadersMiddleware, hsts=is_prod)
     app.add_middleware(
@@ -35,6 +74,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     register_error_handlers(app)
     app.include_router(health.router)
+    app.include_router(geo.router)
+    app.include_router(aqi.router)
     return app
 
 

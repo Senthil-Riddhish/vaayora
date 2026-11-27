@@ -1,11 +1,10 @@
 import { lazy } from "react";
-import type { RouteObject } from "react-router";
+import { Navigate, type RouteObject } from "react-router";
 
 import { RootLayout } from "./components/layout/RootLayout";
-import { RedirectIfSignedIn, RequireAuth } from "./components/layout/RouteGuards";
+import { RedirectIfSignedIn } from "./components/layout/RouteGuards";
 
 // Every page is code-split so the first load stays small.
-const Landing = lazy(() => import("./pages/Landing"));
 const Login = lazy(() => import("./pages/Login"));
 const ResetPassword = lazy(() => import("./pages/ResetPassword"));
 const Dashboard = lazy(() => import("./pages/Dashboard"));
@@ -15,28 +14,25 @@ const Impact = lazy(() => import("./pages/Impact"));
 const Settings = lazy(() => import("./pages/Settings"));
 const NotFound = lazy(() => import("./pages/NotFound"));
 
+/**
+ * Access model (docs/IMPLEMENTATION_PLAN.md §4): every page is reachable by everyone.
+ * Air data is public; family and personal sections show a sign-in prompt to guests.
+ */
 export const routes: RouteObject[] = [
   {
     element: <RootLayout />,
     children: [
+      { index: true, element: <Dashboard /> },
+      { path: "dashboard", element: <Navigate to="/" replace /> },
       {
         element: <RedirectIfSignedIn />,
-        children: [
-          { index: true, element: <Landing /> },
-          { path: "login", element: <Login /> },
-        ],
+        children: [{ path: "login", element: <Login /> }],
       },
       { path: "reset-password", element: <ResetPassword /> },
-      {
-        element: <RequireAuth />,
-        children: [
-          { path: "dashboard", element: <Dashboard /> },
-          { path: "family", element: <Family /> },
-          { path: "chat", element: <Chat /> },
-          { path: "impact", element: <Impact /> },
-          { path: "settings", element: <Settings /> },
-        ],
-      },
+      { path: "family", element: <Family /> },
+      { path: "chat", element: <Chat /> },
+      { path: "impact", element: <Impact /> },
+      { path: "settings", element: <Settings /> },
       { path: "*", element: <NotFound /> },
     ],
   },

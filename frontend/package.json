@@ -12,18 +12,22 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "test": "vitest",
-    "check:bundle": "node scripts/check-bundle-secrets.mjs"
+    "check:bundle": "node scripts/check-bundle-secrets.mjs",
+    "gen:api": "cd ../backend && .venv/bin/python -m app.export_openapi ../frontend/openapi.json && cd ../frontend && openapi-typescript openapi.json -o src/lib/api-types.ts && prettier --write openapi.json src/lib/api-types.ts"
   },
   "dependencies": {
     "@fontsource-variable/inter": "5.3.0",
     "@fontsource-variable/noto-sans-devanagari": "5.3.0",
     "@supabase/supabase-js": "2.119.2",
+    "@tanstack/react-query": "5.108.4",
     "i18next": "27.2.9",
     "lucide-react": "1.81.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "react-i18next": "18.0.3",
-    "react-router": "8.5.3"
+    "react-is": "19.3.1",
+    "react-router": "8.5.3",
+    "recharts": "3.11.1"
   },
   "devDependencies": {
     "@eslint/js": "9.39.5",
@@ -42,6 +46,8 @@
     "eslint-plugin-react-hooks": "7.1.1",
     "globals": "17.14.0",
     "jsdom": "29.1.1",
+    "msw": "3.0.8",
+    "openapi-typescript": "7.13.0",
     "prettier": "3.10.1",
     "tailwindcss": "4.3.5",
     "typescript": "6.0.3",
@@ -51,5 +57,10 @@
   },
   "engines": {
     "node": ">=22.22.0"
+  },
+  "overrides": {
+    "openapi-typescript": {
+      "typescript": "$typescript"
+    }
   }
 }

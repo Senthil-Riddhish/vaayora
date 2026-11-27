@@ -41,7 +41,23 @@ describe("translations", () => {
   });
 
   it("writes Hindi text in Devanagari (except names and endonyms)", () => {
-    const allowedLatin = new Set(["language.en"]);
+    // Endonyms, chemical symbols, units and pure punctuation are written the same in Hindi.
+    const allowedLatin = new Set([
+      "language.en",
+      "pollutants.pm2_5",
+      "pollutants.pm10",
+      "pollutants.no2",
+      "pollutants.so2",
+      "pollutants.co",
+      "pollutants.o3",
+      "pollutants.ugm3",
+      "pollutants.mgm3",
+      "weather.celsius",
+      "weather.unknown",
+      "forecast.noData",
+      "advice.bestTimeValue",
+      "forecast.colAqi",
+    ]);
     const latinOnly = Object.entries(hiKeys).filter(
       ([key, value]) => !allowedLatin.has(key) && !/[ऀ-ॿ]/.test(value),
     );

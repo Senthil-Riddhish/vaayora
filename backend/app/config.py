@@ -8,7 +8,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Annotated, Literal
 
-from pydantic import SecretStr, field_validator
+from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -24,6 +24,8 @@ class Settings(BaseSettings):
     # Safe default: docs hidden + HSTS on unless APP_ENV explicitly says otherwise.
     app_env: Literal["development", "test", "production"] = "production"
     allowed_origins: Annotated[list[str], NoDecode] = ["http://localhost:5173"]
+    # Proxies in front of the app (Render: 1). Used to find the real client for rate limits.
+    trusted_proxy_hops: int = Field(default=0, ge=0, le=5)
 
     health_data_encryption_key: SecretStr | None = None
 

@@ -5,12 +5,28 @@ import { describe, expect, it } from "vitest";
 import { authState, renderApp } from "../../test/utils";
 
 describe("top bar — signed out", () => {
-  it("shows logo, language selector and Sign in, but no section tabs", async () => {
-    renderApp("/");
+  it("shows logo, all four sections, language selector, Sign in and the menu", async () => {
+    renderApp("/family");
     expect(await screen.findByRole("link", { name: "Vaayora home" })).toHaveAttribute("href", "/");
     expect(screen.getByRole("group", { name: "Language" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/login");
-    expect(screen.queryByRole("navigation", { name: "Main" })).not.toBeInTheDocument();
+    const nav = screen.getByRole("navigation", { name: "Main" });
+    expect(within(nav).getAllByRole("link")).toHaveLength(4);
+    expect(within(nav).getByRole("link", { name: "Family" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    expect(screen.queryByRole("button", { name: "Account menu" })).not.toBeInTheDocument();
+  });
+
+  it("mobile menu offers Sign in instead of Sign out", async () => {
+    const user = userEvent.setup();
+    renderApp("/");
+    await user.click(await screen.findByRole("button", { name: "Menu" }));
+    const sheet = screen.getAllByRole("navigation", { name: "Main" })[1];
+    if (!sheet) throw new Error("menu sheet missing");
+    expect(within(sheet).getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/login");
+    expect(within(sheet).queryByRole("button", { name: "Sign out" })).not.toBeInTheDocument();
   });
 });
 
@@ -34,7 +50,7 @@ describe("top bar — signed in", () => {
 
   it("account menu opens, shows the email, and closes with Escape", async () => {
     const user = userEvent.setup();
-    renderApp("/dashboard", authState("signedIn"));
+    renderApp("/", authState("signedIn"));
     const trigger = await screen.findByRole("button", { name: "Account menu" });
     expect(trigger).toHaveAttribute("aria-expanded", "false");
 
@@ -51,7 +67,7 @@ describe("top bar — signed in", () => {
   it("sign out calls the auth provider and returns to the landing page", async () => {
     const user = userEvent.setup();
     const auth = authState("signedIn");
-    const { visited } = renderApp("/dashboard", auth);
+    const { visited } = renderApp("/", auth);
     await user.click(await screen.findByRole("button", { name: "Account menu" }));
     await user.click(screen.getByRole("button", { name: "Sign out" }));
     expect(auth.signOut).toHaveBeenCalledOnce();
@@ -60,7 +76,7 @@ describe("top bar — signed in", () => {
 
   it("mobile menu toggles and lists the sections", async () => {
     const user = userEvent.setup();
-    renderApp("/dashboard", authState("signedIn"));
+    renderApp("/", authState("signedIn"));
     const toggle = await screen.findByRole("button", { name: "Menu" });
     await user.click(toggle);
     expect(toggle).toHaveAttribute("aria-expanded", "true");
@@ -74,7 +90,7 @@ describe("top bar — signed in", () => {
 
   it("account menu closes when keyboard focus leaves it", async () => {
     const user = userEvent.setup();
-    renderApp("/dashboard", authState("signedIn"));
+    renderApp("/", authState("signedIn"));
     const trigger = await screen.findByRole("button", { name: "Account menu" });
     await user.click(trigger);
     expect(trigger).toHaveAttribute("aria-expanded", "true");
@@ -86,7 +102,7 @@ describe("top bar — signed in", () => {
 
   it("moves focus to main content after navigating", async () => {
     const user = userEvent.setup();
-    renderApp("/dashboard", authState("signedIn"));
+    renderApp("/", authState("signedIn"));
     await screen.findByRole("heading", { level: 1 });
     const [familyTab] = screen.getAllByRole("link", { name: "Family" });
     if (!familyTab) throw new Error("Family tab missing");

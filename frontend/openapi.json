@@ -1,0 +1,739 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Vaayora API",
+    "version": "0.1.0"
+  },
+  "paths": {
+    "/health": {
+      "get": {
+        "tags": ["health"],
+        "summary": "Health",
+        "operationId": "health_health_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/geo/search": {
+      "get": {
+        "tags": ["places"],
+        "summary": "Search",
+        "operationId": "search_geo_search_get",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 2,
+              "maxLength": 80,
+              "description": "City or place name",
+              "title": "Q"
+            },
+            "description": "City or place name"
+          },
+          {
+            "name": "lang",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": ["en", "hi"],
+              "type": "string",
+              "default": "en",
+              "title": "Lang"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Place"
+                  },
+                  "title": "Response Search Geo Search Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/aqi/current": {
+      "get": {
+        "tags": ["air quality"],
+        "summary": "Current",
+        "description": "Indian AQI now, with source, station, observation time and stale flag.",
+        "operationId": "current_aqi_current_get",
+        "parameters": [
+          {
+            "name": "lat",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "number",
+              "maximum": 90,
+              "minimum": -90,
+              "description": "Latitude",
+              "title": "Lat"
+            },
+            "description": "Latitude"
+          },
+          {
+            "name": "lon",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "number",
+              "maximum": 180,
+              "minimum": -180,
+              "description": "Longitude",
+              "title": "Lon"
+            },
+            "description": "Longitude"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AqiReading"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/aqi/forecast": {
+      "get": {
+        "tags": ["air quality"],
+        "summary": "Forecast",
+        "description": "Next 72 hours of Indian AQI and weather, plus a daily outlook with the cleanest window.",
+        "operationId": "forecast_aqi_forecast_get",
+        "parameters": [
+          {
+            "name": "lat",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "number",
+              "maximum": 90,
+              "minimum": -90,
+              "description": "Latitude",
+              "title": "Lat"
+            },
+            "description": "Latitude"
+          },
+          {
+            "name": "lon",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "number",
+              "maximum": 180,
+              "minimum": -180,
+              "description": "Longitude",
+              "title": "Lon"
+            },
+            "description": "Longitude"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Forecast"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "AqiReading": {
+        "properties": {
+          "aqi": {
+            "type": "integer",
+            "title": "Aqi"
+          },
+          "category": {
+            "type": "string",
+            "enum": ["good", "satisfactory", "moderate", "poor", "very_poor", "severe"],
+            "title": "Category"
+          },
+          "dominant_pollutant": {
+            "type": "string",
+            "enum": ["pm2_5", "pm10", "no2", "so2", "co", "o3"],
+            "title": "Dominant Pollutant"
+          },
+          "pollutants": {
+            "items": {
+              "$ref": "#/components/schemas/PollutantValue"
+            },
+            "type": "array",
+            "title": "Pollutants"
+          },
+          "source": {
+            "type": "string",
+            "enum": ["openaq", "open_meteo"],
+            "title": "Source"
+          },
+          "station_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Station Name"
+          },
+          "station_distance_km": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Station Distance Km"
+          },
+          "observed_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Observed At"
+          },
+          "is_stale": {
+            "type": "boolean",
+            "title": "Is Stale"
+          },
+          "grid_cell": {
+            "type": "string",
+            "title": "Grid Cell"
+          },
+          "weather": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WeatherNow"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "why_today": {
+            "items": {
+              "type": "string",
+              "const": "poor_ventilation"
+            },
+            "type": "array",
+            "title": "Why Today",
+            "default": []
+          }
+        },
+        "type": "object",
+        "required": [
+          "aqi",
+          "category",
+          "dominant_pollutant",
+          "pollutants",
+          "source",
+          "observed_at",
+          "is_stale",
+          "grid_cell"
+        ],
+        "title": "AqiReading",
+        "description": "`GET /aqi/current`: Indian AQI now, with provenance."
+      },
+      "DayOutlook": {
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date",
+            "title": "Date",
+            "description": "Local calendar date at the location"
+          },
+          "max_aqi": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Aqi"
+          },
+          "max_category": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": ["good", "satisfactory", "moderate", "poor", "very_poor", "severe"]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Category"
+          },
+          "best_window": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TimeWindow"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Cleanest 2 h between 07:00 and 19:00 local"
+          },
+          "no_window_reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": ["past", "no_data"]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "No Window Reason",
+            "description": "Why best_window is empty: daytime already over, or no data"
+          }
+        },
+        "type": "object",
+        "required": ["date", "max_aqi", "max_category", "best_window"],
+        "title": "DayOutlook"
+      },
+      "Forecast": {
+        "properties": {
+          "grid_cell": {
+            "type": "string",
+            "title": "Grid Cell"
+          },
+          "timezone": {
+            "type": "string",
+            "title": "Timezone"
+          },
+          "utc_offset_seconds": {
+            "type": "integer",
+            "title": "Utc Offset Seconds"
+          },
+          "source": {
+            "type": "string",
+            "enum": ["openaq", "open_meteo"],
+            "title": "Source",
+            "default": "open_meteo"
+          },
+          "method": {
+            "type": "string",
+            "const": "hourly_estimate",
+            "title": "Method",
+            "default": "hourly_estimate"
+          },
+          "fetched_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Fetched At"
+          },
+          "is_stale": {
+            "type": "boolean",
+            "title": "Is Stale"
+          },
+          "hours": {
+            "items": {
+              "$ref": "#/components/schemas/HourlyAqi"
+            },
+            "type": "array",
+            "title": "Hours"
+          },
+          "weather": {
+            "items": {
+              "$ref": "#/components/schemas/HourlyWeather"
+            },
+            "type": "array",
+            "title": "Weather"
+          },
+          "days": {
+            "items": {
+              "$ref": "#/components/schemas/DayOutlook"
+            },
+            "type": "array",
+            "title": "Days"
+          }
+        },
+        "type": "object",
+        "required": [
+          "grid_cell",
+          "timezone",
+          "utc_offset_seconds",
+          "fetched_at",
+          "is_stale",
+          "hours",
+          "weather",
+          "days"
+        ],
+        "title": "Forecast",
+        "description": "`GET /aqi/forecast`: next 72 hours of Indian AQI + weather."
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
+      "HealthResponse": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "const": "ok",
+            "title": "Status",
+            "default": "ok"
+          },
+          "version": {
+            "type": "string",
+            "title": "Version",
+            "default": "0.1.0"
+          }
+        },
+        "type": "object",
+        "title": "HealthResponse"
+      },
+      "HourlyAqi": {
+        "properties": {
+          "time": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Time"
+          },
+          "aqi": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aqi"
+          },
+          "category": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": ["good", "satisfactory", "moderate", "poor", "very_poor", "severe"]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category"
+          },
+          "dominant_pollutant": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": ["pm2_5", "pm10", "no2", "so2", "co", "o3"]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dominant Pollutant"
+          }
+        },
+        "type": "object",
+        "required": ["time", "aqi", "category", "dominant_pollutant"],
+        "title": "HourlyAqi",
+        "description": "Hourly estimate: that hour's concentrations on the CPCB scale (not 24-h averaged)."
+      },
+      "HourlyWeather": {
+        "properties": {
+          "time": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Time"
+          },
+          "temperature_c": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Temperature C"
+          },
+          "wind_kmh": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Wind Kmh"
+          },
+          "boundary_layer_m": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Boundary Layer M"
+          }
+        },
+        "type": "object",
+        "required": ["time", "temperature_c", "wind_kmh", "boundary_layer_m"],
+        "title": "HourlyWeather"
+      },
+      "Place": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "admin1": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Admin1"
+          },
+          "country": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Country"
+          },
+          "country_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Country Code"
+          },
+          "lat": {
+            "type": "number",
+            "title": "Lat"
+          },
+          "lon": {
+            "type": "number",
+            "title": "Lon"
+          }
+        },
+        "type": "object",
+        "required": ["name", "lat", "lon"],
+        "title": "Place",
+        "description": "`GET /geo/search` result."
+      },
+      "PollutantValue": {
+        "properties": {
+          "pollutant": {
+            "type": "string",
+            "enum": ["pm2_5", "pm10", "no2", "so2", "co", "o3"],
+            "title": "Pollutant"
+          },
+          "concentration": {
+            "type": "number",
+            "title": "Concentration",
+            "description": "Averaged as CPCB requires (24 h, or 8 h max)"
+          },
+          "unit": {
+            "type": "string",
+            "enum": ["ugm3", "mgm3"],
+            "title": "Unit"
+          },
+          "sub_index": {
+            "type": "integer",
+            "title": "Sub Index"
+          }
+        },
+        "type": "object",
+        "required": ["pollutant", "concentration", "unit", "sub_index"],
+        "title": "PollutantValue"
+      },
+      "TimeWindow": {
+        "properties": {
+          "start": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Start"
+          },
+          "end": {
+            "type": "string",
+            "format": "date-time",
+            "title": "End"
+          },
+          "mean_aqi": {
+            "type": "integer",
+            "title": "Mean Aqi"
+          },
+          "category": {
+            "type": "string",
+            "enum": ["good", "satisfactory", "moderate", "poor", "very_poor", "severe"],
+            "title": "Category"
+          }
+        },
+        "type": "object",
+        "required": ["start", "end", "mean_aqi", "category"],
+        "title": "TimeWindow"
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "ctx": {
+            "type": "object",
+            "title": "Context"
+          }
+        },
+        "type": "object",
+        "required": ["loc", "msg", "type"],
+        "title": "ValidationError"
+      },
+      "WeatherNow": {
+        "properties": {
+          "temperature_c": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Temperature C"
+          },
+          "wind_kmh": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Wind Kmh"
+          },
+          "boundary_layer_m": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Boundary Layer M"
+          }
+        },
+        "type": "object",
+        "required": ["temperature_c", "wind_kmh", "boundary_layer_m"],
+        "title": "WeatherNow"
+      }
+    }
+  }
+}

@@ -13,6 +13,7 @@ export function NavTabs() {
           <li key={to} className="flex">
             <NavLink
               to={to}
+              end={to === "/"}
               className={({ isActive }) =>
                 [
                   "relative flex h-20 items-center gap-2 px-3 text-nav-link transition-colors duration-150",

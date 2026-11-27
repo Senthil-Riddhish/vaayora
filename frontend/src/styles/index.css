@@ -31,6 +31,15 @@
   --color-legal-link: #428bff;
   --color-scrim: #000000;
 
+  /* CPCB AQI category colours (official scale). Data only: swatches and chart bars, always
+     beside the category word + icon, never as text colour or for CTAs. */
+  --color-aqi-good: #00b050;
+  --color-aqi-satisfactory: #92d050;
+  --color-aqi-moderate: #ffff00;
+  --color-aqi-poor: #ff9900;
+  --color-aqi-very-poor: #ff0000;
+  --color-aqi-severe: #c00000;
+
   /* Typography */
   --font-sans:
     "Inter Variable", Circular, -apple-system, system-ui, Roboto, "Helvetica Neue", sans-serif;
