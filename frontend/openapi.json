@@ -198,6 +198,300 @@
           }
         }
       }
+    },
+    "/me": {
+      "get": {
+        "tags": ["account"],
+        "summary": "Get Me",
+        "description": "Profile, consent status and onboarding progress.",
+        "operationId": "get_me_me_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Me"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": ["account"],
+        "summary": "Delete Me",
+        "description": "Delete every stored row for this user, then the login itself.",
+        "operationId": "delete_me_me_delete",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          }
+        }
+      }
+    },
+    "/me/consent": {
+      "put": {
+        "tags": ["account"],
+        "summary": "Put Consent",
+        "description": "Agree to the current privacy terms; `health: false` deletes any stored health details.",
+        "operationId": "put_consent_me_consent_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConsentIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Me"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/me/settings": {
+      "put": {
+        "tags": ["account"],
+        "summary": "Put Settings",
+        "description": "Language and home area. Coordinates are reduced to a ~11 km grid cell before storage.",
+        "operationId": "put_settings_me_settings_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SettingsIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Me"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/members": {
+      "get": {
+        "tags": ["family"],
+        "summary": "List Members",
+        "operationId": "list_members_members_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Member"
+                  },
+                  "type": "array",
+                  "title": "Response List Members Members Get"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": ["family"],
+        "summary": "Create Member",
+        "operationId": "create_member_members_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MemberIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Member"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/members/{member_id}": {
+      "get": {
+        "tags": ["family"],
+        "summary": "Get Member",
+        "operationId": "get_member_members__member_id__get",
+        "parameters": [
+          {
+            "name": "member_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Member Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Member"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": ["family"],
+        "summary": "Update Member",
+        "description": "Only the fields sent change. `conditions: []` removes stored health details.",
+        "operationId": "update_member_members__member_id__patch",
+        "parameters": [
+          {
+            "name": "member_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Member Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MemberPatch"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Member"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": ["family"],
+        "summary": "Delete Member",
+        "operationId": "delete_member_members__member_id__delete",
+        "parameters": [
+          {
+            "name": "member_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Member Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -298,6 +592,47 @@
         ],
         "title": "AqiReading",
         "description": "`GET /aqi/current`: Indian AQI now, with provenance."
+      },
+      "Consent": {
+        "properties": {
+          "version": {
+            "type": "string",
+            "title": "Version"
+          },
+          "current_version": {
+            "type": "string",
+            "title": "Current Version"
+          },
+          "given_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Given At"
+          },
+          "health": {
+            "type": "boolean",
+            "title": "Health"
+          },
+          "is_current": {
+            "type": "boolean",
+            "title": "Is Current"
+          }
+        },
+        "type": "object",
+        "required": ["version", "current_version", "given_at", "health", "is_current"],
+        "title": "Consent"
+      },
+      "ConsentIn": {
+        "properties": {
+          "health": {
+            "type": "boolean",
+            "title": "Health",
+            "description": "Also store health conditions (optional, encrypted)"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": ["health"],
+        "title": "ConsentIn"
       },
       "DayOutlook": {
         "properties": {
@@ -460,6 +795,38 @@
         "type": "object",
         "title": "HealthResponse"
       },
+      "HomeLocation": {
+        "properties": {
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label",
+            "description": "Place name; null when chosen by GPS ('near you')"
+          },
+          "grid_cell": {
+            "type": "string",
+            "title": "Grid Cell"
+          },
+          "lat": {
+            "type": "number",
+            "title": "Lat",
+            "description": "Grid-cell centre (about 11 km area), not an exact point"
+          },
+          "lon": {
+            "type": "number",
+            "title": "Lon"
+          }
+        },
+        "type": "object",
+        "required": ["label", "grid_cell", "lat", "lon"],
+        "title": "HomeLocation"
+      },
       "HourlyAqi": {
         "properties": {
           "time": {
@@ -553,6 +920,281 @@
         "required": ["time", "temperature_c", "wind_kmh", "boundary_layer_m"],
         "title": "HourlyWeather"
       },
+      "Me": {
+        "properties": {
+          "user_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "User Id"
+          },
+          "language": {
+            "type": "string",
+            "enum": ["en", "hi"],
+            "title": "Language"
+          },
+          "home": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HomeLocation"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "consent": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Consent"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "member_count": {
+            "type": "integer",
+            "title": "Member Count"
+          },
+          "onboarding_complete": {
+            "type": "boolean",
+            "title": "Onboarding Complete",
+            "description": "Consent at the current version, a home area and at least one member"
+          },
+          "consent_version": {
+            "type": "string",
+            "title": "Consent Version",
+            "description": "Version the consent screen must show"
+          }
+        },
+        "type": "object",
+        "required": [
+          "user_id",
+          "language",
+          "home",
+          "consent",
+          "member_count",
+          "onboarding_complete",
+          "consent_version"
+        ],
+        "title": "Me"
+      },
+      "Member": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "nickname": {
+            "type": "string",
+            "title": "Nickname"
+          },
+          "age_band": {
+            "type": "string",
+            "enum": ["0_5", "6_12", "13_17", "18_59", "60_plus"],
+            "title": "Age Band"
+          },
+          "commute_mode": {
+            "type": "string",
+            "enum": ["walk", "cycle", "bus", "metro", "car", "two_wheeler", "none"],
+            "title": "Commute Mode"
+          },
+          "commute_minutes": {
+            "type": "integer",
+            "title": "Commute Minutes"
+          },
+          "outdoor_minutes": {
+            "type": "integer",
+            "title": "Outdoor Minutes"
+          },
+          "mask_type": {
+            "type": "string",
+            "enum": ["none", "cloth", "surgical", "n95"],
+            "title": "Mask Type"
+          },
+          "conditions": {
+            "items": {
+              "type": "string",
+              "enum": ["asthma", "copd", "heart", "pregnant", "allergies"]
+            },
+            "type": "array",
+            "title": "Conditions"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "nickname",
+          "age_band",
+          "commute_mode",
+          "commute_minutes",
+          "outdoor_minutes",
+          "mask_type",
+          "conditions",
+          "created_at"
+        ],
+        "title": "Member"
+      },
+      "MemberIn": {
+        "properties": {
+          "nickname": {
+            "type": "string",
+            "maxLength": 30,
+            "minLength": 1,
+            "title": "Nickname"
+          },
+          "age_band": {
+            "type": "string",
+            "enum": ["0_5", "6_12", "13_17", "18_59", "60_plus"],
+            "title": "Age Band"
+          },
+          "commute_mode": {
+            "type": "string",
+            "enum": ["walk", "cycle", "bus", "metro", "car", "two_wheeler", "none"],
+            "title": "Commute Mode",
+            "default": "none"
+          },
+          "commute_minutes": {
+            "type": "integer",
+            "maximum": 600.0,
+            "minimum": 0.0,
+            "title": "Commute Minutes",
+            "description": "Daily travel time",
+            "default": 0
+          },
+          "outdoor_minutes": {
+            "type": "integer",
+            "maximum": 1440.0,
+            "minimum": 0.0,
+            "title": "Outdoor Minutes",
+            "description": "Other time outside (walks, play, outdoor work)",
+            "default": 0
+          },
+          "mask_type": {
+            "type": "string",
+            "enum": ["none", "cloth", "surgical", "n95"],
+            "title": "Mask Type",
+            "default": "none"
+          },
+          "conditions": {
+            "items": {
+              "type": "string",
+              "enum": ["asthma", "copd", "heart", "pregnant", "allergies"]
+            },
+            "type": "array",
+            "maxItems": 5,
+            "title": "Conditions"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": ["nickname", "age_band"],
+        "title": "MemberIn"
+      },
+      "MemberPatch": {
+        "properties": {
+          "nickname": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 30,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nickname"
+          },
+          "age_band": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": ["0_5", "6_12", "13_17", "18_59", "60_plus"]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Age Band"
+          },
+          "commute_mode": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": ["walk", "cycle", "bus", "metro", "car", "two_wheeler", "none"]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Commute Mode"
+          },
+          "commute_minutes": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 600.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Commute Minutes"
+          },
+          "outdoor_minutes": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1440.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outdoor Minutes"
+          },
+          "mask_type": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": ["none", "cloth", "surgical", "n95"]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mask Type"
+          },
+          "conditions": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string",
+                  "enum": ["asthma", "copd", "heart", "pregnant", "allergies"]
+                },
+                "type": "array",
+                "maxItems": 5
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Conditions"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "MemberPatch"
+      },
       "Place": {
         "properties": {
           "name": {
@@ -631,6 +1273,65 @@
         "type": "object",
         "required": ["pollutant", "concentration", "unit", "sub_index"],
         "title": "PollutantValue"
+      },
+      "SettingsIn": {
+        "properties": {
+          "language": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": ["en", "hi"]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Language"
+          },
+          "home_label": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 120,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Home Label"
+          },
+          "lat": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 90.0,
+                "minimum": -90.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lat"
+          },
+          "lon": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 180.0,
+                "minimum": -180.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lon"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "SettingsIn",
+        "description": "Home area: send `lat` + `lon` (optionally with `home_label`) to replace it."
       },
       "TimeWindow": {
         "properties": {

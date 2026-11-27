@@ -8,12 +8,14 @@ import { ForecastSection } from "../components/air/ForecastSection";
 import { LocationSearchPill, type Day } from "../components/air/LocationSearchPill";
 import { PollutantGrid } from "../components/air/PollutantGrid";
 import { WeatherStrip } from "../components/air/WeatherStrip";
+import { SetupCard } from "../components/family/SetupCard";
 import { ButtonLink } from "../components/ui/Button";
 import { ErrorState } from "../components/ui/ErrorState";
 import { api } from "../lib/api";
 import { useAuth } from "../lib/auth";
+import { useMe } from "../lib/family";
 import { formatLongDate, formatNumber } from "../lib/format";
-import { placeName, useLocationChoice } from "../lib/location";
+import { homeChoice, placeName, useLocationChoice, type LocationChoice } from "../lib/location";
 import { useDocumentTitle } from "../lib/useDocumentTitle";
 
 export function greetingKey(hour: number) {
@@ -33,25 +35,40 @@ function Skeleton({ className }: { className: string }) {
   );
 }
 
-/** Home page for everyone: live air for the chosen place. Family plans join after sign-in (P4). */
+/**
+ * Home page for everyone: live air for the chosen place. Signed-in users start at their saved
+ * home area (a place picked here applies to this visit only). Family plans join in P4.
+ */
 export default function Dashboard() {
   const { t } = useTranslation();
   useDocumentTitle(t("dashboard.pageTitle"));
   const { status } = useAuth();
-  const { location, setLocation } = useLocationChoice();
+  const { location: browserLocation, setLocation: setBrowserLocation } = useLocationChoice();
   const [day, setDay] = useState<Day>("today");
   const signedIn = status === "signedIn";
+  const me = useMe();
+  const [picked, setPicked] = useState<LocationChoice | null>(null);
+  const home = signedIn ? me.data?.home : null;
+  const location: LocationChoice = picked ?? (home ? homeChoice(home) : browserLocation);
+  // Signed in: wait for the profile so the air for the home area is fetched once, not twice.
+  const ready = !signedIn || !me.isPending;
+  const setLocation = (next: LocationChoice) => {
+    if (home) setPicked(next);
+    else setBrowserLocation(next);
+  };
   const key = [location.lat.toFixed(3), location.lon.toFixed(3)];
 
   const current = useQuery({
     queryKey: ["aqi-current", ...key],
     queryFn: ({ signal }) => api.current(location.lat, location.lon, signal),
     staleTime: FRESH_FOR,
+    enabled: ready,
   });
   const forecast = useQuery({
     queryKey: ["aqi-forecast", ...key],
     queryFn: ({ signal }) => api.forecast(location.lat, location.lon, signal),
     staleTime: FRESH_FOR,
+    enabled: ready,
   });
 
   const place = placeName(location, t);
@@ -78,6 +95,12 @@ export default function Dashboard() {
           </ButtonLink>
         </header>
       )}
+
+      {signedIn && me.data && !me.data.onboarding_complete ? (
+        <div className="mb-8">
+          <SetupCard me={me.data} />
+        </div>
+      ) : null}
 
       <LocationSearchPill
         location={location}

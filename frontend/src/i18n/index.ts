@@ -24,6 +24,15 @@ export function readStoredLanguage(): Language {
   }
 }
 
+/** Whether this browser has an explicit language choice saved. */
+export function hasStoredLanguage(): boolean {
+  try {
+    return isLanguage(window.localStorage.getItem(STORAGE_KEY));
+  } catch {
+    return false;
+  }
+}
+
 function storeLanguage(language: Language): void {
   try {
     window.localStorage.setItem(STORAGE_KEY, language);

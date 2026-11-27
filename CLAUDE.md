@@ -208,7 +208,7 @@ Tables: `families`, `members` (age_band, conditions[], commute_mode, devices), `
 cd backend && uv venv --python 3.12 && source .venv/bin/activate
 uv pip install -r requirements.txt -r requirements-dev.txt
 uvicorn app.main:app --reload --port 8000
-pytest -q
+pytest -q   # DB tests need TEST_DATABASE_URL (disposable Postgres, e.g. docker postgres:17)
 python -m app.db.migrate --dry-run   # list pending SQL migrations; drop --dry-run to apply
 ruff check . && ruff format .
 

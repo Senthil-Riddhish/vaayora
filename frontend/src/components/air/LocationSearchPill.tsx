@@ -18,8 +18,13 @@ export type Day = "today" | "tomorrow";
 interface Props {
   location: LocationChoice;
   onLocationChange: (next: LocationChoice) => void;
-  day: Day;
-  onDayChange: (day: Day) => void;
+  /** Omit both to hide the "When" segment (e.g. choosing a home area). */
+  day?: Day;
+  onDayChange?: (day: Day) => void;
+  /** Hide "· place" after "Where" (e.g. when nothing is chosen yet). */
+  showCurrent?: boolean;
+  /** Accessible name of the round search button (default: "Show air quality"). */
+  submitLabel?: string;
 }
 
 function useDebounced(value: string, ms: number): string {
@@ -36,11 +41,18 @@ function placeLabel(place: Place): string {
 }
 
 /**
- * design: search-bar-pill — "Where" (city search + GPS) · "When" (today / tomorrow) · orb.
+ * design: search-bar-pill — "Where" (city search + GPS) · "When" (today / tomorrow, optional) · orb.
  * Combobox follows the WAI-ARIA APG pattern: focus stays in the input, options are referenced
  * with aria-activedescendant, and the result count is announced.
  */
-export function LocationSearchPill({ location, onLocationChange, day, onDayChange }: Props) {
+export function LocationSearchPill({
+  location,
+  onLocationChange,
+  day,
+  onDayChange,
+  showCurrent = true,
+  submitLabel,
+}: Props) {
   const { t } = useTranslation();
   const lang = currentLanguage();
   const ids = { input: useId(), list: useId(), status: useId(), when: useId() };
@@ -141,7 +153,8 @@ export function LocationSearchPill({ location, onLocationChange, day, onDayChang
       >
         <div className="relative min-w-0 flex-1 rounded-md px-6 py-3 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ink tablet:rounded-full">
           <label htmlFor={ids.input} className="block text-caption text-ink">
-            {t("location.where")} <span className="text-muted">· {currentPlace}</span>
+            {t("location.where")}
+            {showCurrent ? <span className="text-muted"> · {currentPlace}</span> : null}
           </label>
           <input
             ref={inputRef}
@@ -197,26 +210,28 @@ export function LocationSearchPill({ location, onLocationChange, day, onDayChang
           </div>
         </div>
 
-        <div className="border-t border-hairline-soft px-6 py-3 tablet:border-t-0 tablet:border-l">
-          <span id={ids.when} className="block text-caption text-ink">
-            {t("location.when")}
-          </span>
-          <div role="group" aria-labelledby={ids.when} className="mt-1 flex gap-1">
-            {(["today", "tomorrow"] as const).map((value) => (
-              <button
-                key={value}
-                type="button"
-                aria-pressed={day === value}
-                onClick={() => onDayChange(value)}
-                className={`min-h-11 rounded-full px-4 text-button-sm transition-colors duration-150 ${
-                  day === value ? "bg-ink text-canvas" : "text-muted hover:text-ink"
-                }`}
-              >
-                {t(`location.${value}`)}
-              </button>
-            ))}
+        {day && onDayChange ? (
+          <div className="border-t border-hairline-soft px-6 py-3 tablet:border-t-0 tablet:border-l">
+            <span id={ids.when} className="block text-caption text-ink">
+              {t("location.when")}
+            </span>
+            <div role="group" aria-labelledby={ids.when} className="mt-1 flex gap-1">
+              {(["today", "tomorrow"] as const).map((value) => (
+                <button
+                  key={value}
+                  type="button"
+                  aria-pressed={day === value}
+                  onClick={() => onDayChange(value)}
+                  className={`min-h-11 rounded-full px-4 text-button-sm transition-colors duration-150 ${
+                    day === value ? "bg-ink text-canvas" : "text-muted hover:text-ink"
+                  }`}
+                >
+                  {t(`location.${value}`)}
+                </button>
+              ))}
+            </div>
           </div>
-        </div>
+        ) : null}
 
         <div className="flex items-center justify-between gap-3 border-t border-hairline-soft px-4 py-3 tablet:border-t-0 tablet:pr-2">
           <button
@@ -231,7 +246,7 @@ export function LocationSearchPill({ location, onLocationChange, day, onDayChang
           </button>
           <button
             type="submit"
-            aria-label={t("location.submit")}
+            aria-label={submitLabel ?? t("location.submit")}
             className="flex size-12 shrink-0 items-center justify-center rounded-full bg-primary text-on-primary transition-colors duration-150 active:bg-primary-active"
           >
             <Search aria-hidden="true" className="size-5" strokeWidth={2} />

@@ -59,13 +59,13 @@ describe("routing and access", () => {
   });
 
   it.each([
-    ["/family", "Your family", "No family members yet"],
+    ["/family", "Your family", "60+ years"],
     ["/impact", "Your impact", "Your impact will appear here"],
     ["/settings", "Settings", "asha@example.com"],
   ])("%s renders its content when signed in", async (path, heading, content) => {
     renderApp(path, authState("signedIn"));
     expect(await screen.findByRole("heading", { level: 1, name: heading })).toBeInTheDocument();
-    expect(screen.getByText(content)).toBeInTheDocument();
+    expect(await screen.findByText(content)).toBeInTheDocument();
   });
 
   it("unknown paths show the not-found page", async () => {

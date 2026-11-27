@@ -342,3 +342,8 @@ charts with table view, AQI always number + word + icon, `<html lang>` follows l
 9. **Default location**: Delhi shown immediately; GPS permission asked only when the user taps
    "Use my location". Guest location is stored in the browser only.
 10. **Forecast chart**: Recharts, lazy-loaded on the Dashboard, with table view and text summary.
+11. **Onboarding is optional** (P3): after sign-in the Dashboard shows a "Set up your family" card;
+    `/onboarding` has a "Do this later" link. Signed-in users with a saved home area see it on the
+    Dashboard; a place picked in the search pill applies to that visit only.
+12. **Dialogs** use the native `<dialog>` (`showModal`) for focus trapping and Escape; member form
+    and confirmations (remove member, turn off health details, delete account) use it.

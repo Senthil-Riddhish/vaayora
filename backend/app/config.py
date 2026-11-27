@@ -58,6 +58,16 @@ class Settings(BaseSettings):
             raise ValueError("ALLOWED_ORIGINS must list exact origins; '*' is not allowed")
         return value
 
+    @field_validator("supabase_url")
+    @classmethod
+    def _project_url(cls, value: str | None) -> str | None:
+        # The dashboard also shows the REST URL (".../rest/v1/"); accept it, keep only the base.
+        if value is None:
+            return None
+        value = value.strip().rstrip("/")
+        value = value.removesuffix("/rest/v1").rstrip("/")
+        return value or None
+
     def secret_values(self) -> list[str]:
         """All non-empty secret values, used by the log redaction filter."""
         values: list[str] = []

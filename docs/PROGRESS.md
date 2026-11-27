@@ -5,8 +5,8 @@ Phase details and exit criteria: `docs/WORKFLOW.md` §3.
 
 ## Status
 
-- **Current phase:** 2 — Air data + public site (built, in review)
-- **Next task:** Phase 2 — Air data + public site (plan: `IMPLEMENTATION_PLAN.md` §11a), awaiting PROCEED
+- **Current phase:** 3 — Family & privacy (PR open, waiting for CI + merge)
+- **Next task:** merge P3 PR → present the Phase 4 plan (Compute) and wait for PROCEED
 
 ## Phases
 
@@ -32,7 +32,7 @@ Phase details and exit criteria: `docs/WORKFLOW.md` §3.
         on navigation, focus first invalid field, focusable loading buttons, 3:1 input borders,
         Hindi line-heights, unified toggle style, smaller login logo. 32 backend / 78 frontend tests
   - [x] User: create `frontend/.env.local`, try sign-up/sign-in, approve → commit + PR
-- [ ] **2. Air data + public site** — Open-Meteo, OpenAQ, cache table, CPCB AQI in code; public Dashboard home, sign-in prompts
+- [x] **2. Air data + public site** — Open-Meteo, OpenAQ, cache table, CPCB AQI in code; public Dashboard home, sign-in prompts
   - [x] Backend: CPCB NAQI compute (24 h / 8 h rules), hourly estimate, grid cells, advice (cleanest
         window, why-today), Open-Meteo / geocoding / OpenAQ tools with retry + typed errors, two-tier
         cache (memory + Postgres, DB back-off), stale fallbacks, per-IP rate limits, `/geo/search`,
@@ -50,8 +50,36 @@ Phase details and exit criteria: `docs/WORKFLOW.md` §3.
         ventilation-index "why", exact CPCB health text, child/heart-safe mask tips, 112/108,
         "hourly estimate" labels, forecast source + time, combobox APG fixes, focus ring, bar
         outlines, live-region results; backend 157 tests (99 %), frontend 114 tests
-  - [ ] User OK → commit + PR
-- [ ] **3. Database & auth** — migrations, RLS, auth, family/member CRUD, encryption, consent, `DELETE /me`
+  - [x] User OK → commit + PR (#3, merged)
+- [ ] **3. Family & privacy** — migrations, RLS, auth, family/member CRUD, encryption, consent, `DELETE /me`
+  - [x] Backend: `0002_family.sql` (profiles, families, members, member_health; no anon/authenticated
+        privileges, RLS owner policies as backup, cascade from `auth.users`); Supabase JWT check via
+        JWKS (ES256/RS256 only, no new secret); Fernet health encryption bound to member id;
+        user-scoped repo; consent rules; `/me`, `/me/consent`, `/me/settings`, `DELETE /me`
+        (rows first, then Supabase login), `/members` CRUD (max 10); per-user rate limit
+  - [x] Tests against a disposable Postgres (`TEST_DATABASE_URL`; CI service container):
+        cross-user isolation, consent gates, encryption at rest, RLS backup, account wipe;
+        backend 190 tests, 99 % coverage
+  - [x] Frontend: optional onboarding (consent → home area → members), Family page (cards, add/edit
+        dialog, remove confirm), Settings (home area, health-consent switch with confirm, account,
+        delete account with typed DELETE), dashboard setup card + saved home area, language saved
+        to profile; en + hi; 135 tests incl. axe
+  - [x] Reviews (security, a11y, domain) and fixes: future tables closed to the public API by
+        default (+ test with Supabase's open defaults), consent/health race closed (profile row
+        locked), JWKS fetch back-off, per-IP limit before token checks, strict "already deleted"
+        check, `Cache-Control: no-store` on signed-in responses, cache cleared on sign-out;
+        dialog focus return + destructive red buttons, no pre-ticked boxes on changed terms,
+        errors focus their field, real switch, Devanagari digits, GPS home saved without a
+        translated label, one primary per view, Hindi wording; honest consent text (anonymised
+        chat questions go to the AI provider), 18+/guardian confirmation, clearer mask and
+        condition labels; backend 191 tests (99 %), frontend 136 tests
+  - [x] User approved → `0002_family.sql` applied to Supabase; verified: no anon/authenticated
+        access on any public table, RLS on everywhere, new tables closed by default, cache kept
+  - [x] Manual check with a real account: sign-in → setup → family → settings (user OK).
+        Fix found on the way: `SUPABASE_URL` given as the dashboard REST URL (`…/rest/v1/`)
+        broke login checks; settings now keep only the project base URL (+ tests). Tip: start
+        uvicorn in a fresh terminal: exported shell variables override the settings file
+  - [x] User OK → commit + PR
 - [ ] **4. Compute** — risk, exposure, impact, purifier
 - [ ] **5. LLM gateway** — providers.yaml, quota, circuit breaker, privacy filter, templates
 - [ ] **6. Orchestrator** — `POST /chat`, ≤ 2 LLM calls, keyword fast path
@@ -72,6 +100,10 @@ Phase details and exit criteria: `docs/WORKFLOW.md` §3.
 - **User, Supabase dashboard:** Auth → minimum password length 8 + leaked-password protection;
   URL Configuration → Redirect URLs only exact origins (localhost:5173 now, production later), no wildcards.
 - `index.html` meta description stays English (SEO only, not visible UI).
+- **Deferred from P3 reviews:** re-authentication before `DELETE /me` (recent sign-in or password);
+  dedicated DB role instead of `postgres` (P10); contact line in the consent notice (needs a
+  project contact); P4 must give masks no protection for 0–5 and reduced protection for 6–12,
+  and ship the "not medical advice" line with every plan.
 - **P10:** run uvicorn with `TRUSTED_PROXY_HOPS=1` (Render) and WITHOUT `--forwarded-allow-ips='*'`;
   daily job also runs `delete from public.cache where expires_at < now() - interval '7 days'`.
 - Nav label "Dashboard" kept (agreed in P1) though it is now the public home; revisit if wanted.
@@ -123,3 +155,10 @@ Short notes here; longer reasoning in `docs/decisions/NNNN-title.md`.
   a separate 116 KB lazy chunk. Possible saving: use `@supabase/auth-js` only (~35 KB).
 - 2026-11-27 — Station vs model: keep the CPCB station (measured) when its PM data is ≤ 3 h old,
   with an explanatory delay badge; the model would usually understate winter smog (domain review).
+- 2026-11-27 — Onboarding is optional (user's choice "a"): the dashboard shows a "Set up your
+  family" card until consent + home area + 1 member exist; nothing is stored before consent.
+- 2026-11-27 — Family tables are reached only through the backend (privileges revoked from
+  anon/authenticated); RLS owner policies stay as a second line of defence.
+- 2026-11-27 — Consent API is `PUT /me/consent {health}`; withdrawing all consent = `DELETE /me`.
+- 2026-11-27 — Members get `commute_minutes` (0–600) next to `outdoor_minutes` ("other time
+  outside"), so P4 can weigh travel exposure by mode (user approved the domain review's advice).

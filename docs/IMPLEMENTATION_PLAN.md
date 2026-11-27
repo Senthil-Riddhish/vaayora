@@ -186,7 +186,7 @@ the same page) instead of redirecting.
 | `/dashboard` | — | redirects to `/` | redirects to `/` |
 | `/login` | Login | Email + password sign-in / sign-up, reset link | (redirects to `/`) |
 | `/reset-password` | Reset password | from the reset email | |
-| `/onboarding` | Onboarding | → `/login` | Step 1 consent (DPDP) → step 2 location → step 3 add first member(s) |
+| `/onboarding` | Onboarding | `SignInPrompt` | Optional: step 1 consent (DPDP) → step 2 home area → step 3 add member(s); "Do this later" returns home |
 | `/family` | Family | `SignInPrompt` | Member cards, add/edit/delete member |
 | `/family/:memberId` | Member plan | `SignInPrompt` | Full daily plan + hourly risk chart for one member |
 | `/chat` | Chat | General air questions only (~10 messages/hour per IP); family questions get a sign-in reply built by code, no LLM call | Personal questions about the family |
@@ -201,8 +201,8 @@ taps "Use my location".
 **Chat access is enforced by code, not by the AI**: the backend checks the login token first; a
 guest request never loads family data, so the LLM cannot reveal it (see §9).
 
-Flow: `/` Dashboard (public) → Sign in → first login → `/onboarding` (until consent + location +
-≥ 1 member exist) → `/`.
+Flow: `/` Dashboard (public) → Sign in → `/` with a "Set up your family" card (until consent +
+home area + ≥ 1 member exist) → `/onboarding` when the user chooses (decision 2026-11-27: optional).
 
 ---
 
@@ -245,7 +245,7 @@ requires a valid Supabase JWT** (verification added in P3 with the first family 
 | `GET /aqi/forecast?lat&lon&hours=72` | coords | `[HourlyAqi]` + weather | Open-Meteo, cached 30–60 min per grid cell |
 | `GET /me` | — | profile, settings, consent status, onboarding status | |
 | `PUT /me/settings` | location, language | profile | location stored as grid cell + label |
-| `POST /me/consent` / `DELETE /me/consent` | version | status | withdrawal deletes health fields |
+| `PUT /me/consent` | `{health}` | profile | records consent at the current version; `health: false` deletes all health fields (withdrawing everything = `DELETE /me`) |
 | `DELETE /me` | — | 204 | wipes all user rows + Supabase auth user |
 | `GET /members` · `POST /members` · `PATCH /members/{id}` · `DELETE /members/{id}` | member fields | `Member` | conditions only accepted with consent; encrypted at rest |
 | `GET /plans/today` | — | `[MemberPlan]` | uses home location + forecast + compute |

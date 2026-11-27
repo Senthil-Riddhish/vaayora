@@ -10,7 +10,10 @@ import { AuthContext, type AuthState, type AuthStatus } from "../lib/auth";
 import { routes } from "../routes";
 
 export function fakeSession(email = "asha@example.com"): Session {
-  return { user: { email } } as unknown as Session;
+  return {
+    access_token: "test-access-token",
+    user: { id: "11111111-1111-4111-8111-111111111111", email },
+  } as unknown as Session;
 }
 
 export function authState(status: AuthStatus, overrides: Partial<AuthState> = {}): AuthState {
