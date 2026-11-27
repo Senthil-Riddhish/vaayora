@@ -15,6 +15,14 @@ export const handlers = [
     const q = new URL(request.url).searchParams.get("q")?.toLowerCase() ?? "";
     return HttpResponse.json(PLACES.filter((p) => p.name.toLowerCase().startsWith(q.slice(0, 3))));
   }),
+  http.get(`${API_BASE_URL}/geo/reverse`, () =>
+    HttpResponse.json({
+      place: null,
+      grid_cell: "x",
+      source: "OpenStreetMap",
+      attribution: "© OpenStreetMap contributors",
+    }),
+  ),
   ...familyHandlers,
 ];
 

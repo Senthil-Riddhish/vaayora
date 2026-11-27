@@ -27,11 +27,12 @@ from app.models.air import (
     HourlyAqi,
     HourlySeries,
     HourlyWeather,
+    NearbyPlace,
     Place,
     WeatherNow,
 )
 from app.ratelimit import RateLimiter
-from app.tools import geocode, openaq, openmeteo
+from app.tools import geocode, openaq, openmeteo, reverse_geocode
 from app.tools.base import DEFAULT_RETRY, RetryPolicy, ToolError
 
 logger = logging.getLogger(__name__)
@@ -45,6 +46,8 @@ OPENAQ_BUDGET_PER_HOUR = 1600
 CURRENT_TTL = timedelta(minutes=30)
 FORECAST_TTL = timedelta(minutes=60)
 GEO_TTL = timedelta(hours=24)
+REVERSE_TTL = timedelta(days=30)  # town names for a cell rarely change
+REVERSE_MISS_TTL = timedelta(hours=6)  # retry unnamed cells later
 FORECAST_HOURS = 72
 CACHE_VERSION = "v1"
 
@@ -66,6 +69,8 @@ class AirService:
     openaq_hour: RateLimiter = field(
         default_factory=lambda: RateLimiter(OPENAQ_BUDGET_PER_HOUR, 3600)
     )
+    # Nominatim usage policy: at most 1 request per second for the whole app.
+    nominatim_rate: RateLimiter = field(default_factory=lambda: RateLimiter(1, 1))
     # One fetch per key at a time: concurrent misses for the same cell wait and reuse it.
     _locks: weakref.WeakValueDictionary[str, asyncio.Lock] = field(
         default_factory=weakref.WeakValueDictionary
@@ -230,6 +235,29 @@ class AirService:
             raise DataUnavailable("Place search is unavailable right now.") from None
         await self.cache.set(key, [p.model_dump(mode="json") for p in places], GEO_TTL)
         return places
+
+    async def nearby_place(
+        self, cell: GridCell, language: Literal["en", "hi"]
+    ) -> NearbyPlace | None:
+        """Town/district name for a cell, or None (unknown, busy or down: UI says "Near you")."""
+        key = f"rgeo:{CACHE_VERSION}:{language}:{cell.id}"
+        async with self._lock(key):
+            entry = await self.cache.get(key)
+            if entry is not None and entry.is_fresh(datetime.now(UTC)):
+                return NearbyPlace.model_validate(entry.value) if entry.value else None
+            stale = NearbyPlace.model_validate(entry.value) if entry and entry.value else None
+            if not self.nominatim_rate.allow("all"):
+                return stale
+            lat, lon = cell.center
+            # One attempt only: never retry-hammer a volunteer-run service.
+            once = RetryPolicy(attempts=1, sleep=self.retry.sleep)
+            try:
+                place = await reverse_geocode.reverse(self.client, lat, lon, language, retry=once)
+            except ToolError:
+                return stale
+            ttl = REVERSE_TTL if place else REVERSE_MISS_TTL
+            await self.cache.set(key, place.model_dump(mode="json") if place else None, ttl)
+            return place
 
 
 def _index_at_or_before(times: list[datetime], moment: datetime) -> int | None:

@@ -83,6 +83,75 @@
         }
       }
     },
+    "/geo/reverse": {
+      "get": {
+        "tags": ["places"],
+        "summary": "Reverse",
+        "description": "Town or district for the ~11 km grid cell around a point (the point is never stored).",
+        "operationId": "reverse_geo_reverse_get",
+        "parameters": [
+          {
+            "name": "lat",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "number",
+              "maximum": 90,
+              "minimum": -90,
+              "description": "Latitude",
+              "title": "Lat"
+            },
+            "description": "Latitude"
+          },
+          {
+            "name": "lon",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "number",
+              "maximum": 180,
+              "minimum": -180,
+              "description": "Longitude",
+              "title": "Lon"
+            },
+            "description": "Longitude"
+          },
+          {
+            "name": "lang",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": ["en", "hi"],
+              "type": "string",
+              "default": "en",
+              "title": "Lang"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReversePlace"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/aqi/current": {
       "get": {
         "tags": ["air quality"],
@@ -1195,6 +1264,29 @@
         "type": "object",
         "title": "MemberPatch"
       },
+      "NearbyPlace": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "region": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Region"
+          }
+        },
+        "type": "object",
+        "required": ["name"],
+        "title": "NearbyPlace",
+        "description": "Town or district for a ~11 km grid cell (OpenStreetMap). Names the area, not the user."
+      },
       "Place": {
         "properties": {
           "name": {
@@ -1273,6 +1365,38 @@
         "type": "object",
         "required": ["pollutant", "concentration", "unit", "sub_index"],
         "title": "PollutantValue"
+      },
+      "ReversePlace": {
+        "properties": {
+          "place": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NearbyPlace"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "grid_cell": {
+            "type": "string",
+            "title": "Grid Cell"
+          },
+          "source": {
+            "type": "string",
+            "title": "Source",
+            "default": "OpenStreetMap"
+          },
+          "attribution": {
+            "type": "string",
+            "title": "Attribution",
+            "default": "© OpenStreetMap contributors"
+          }
+        },
+        "type": "object",
+        "required": ["place", "grid_cell"],
+        "title": "ReversePlace",
+        "description": "`GET /geo/reverse` result. `place` is null when no name is known or the lookup is down."
       },
       "SettingsIn": {
         "properties": {

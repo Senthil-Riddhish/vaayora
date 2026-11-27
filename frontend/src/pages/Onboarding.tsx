@@ -11,14 +11,9 @@ import { PageContainer } from "../components/ui/PageContainer";
 import { PageSkeleton } from "../components/ui/PageSkeleton";
 import { ApiError, type Me } from "../lib/api";
 import { useGiveConsent, useMe, useMembers, useUpdateSettings } from "../lib/family";
-import {
-  homeChoice,
-  placeName,
-  readStoredLocation,
-  storedLabel,
-  type LocationChoice,
-} from "../lib/location";
+import { homeChoice, readStoredLocation, storedLabel, type LocationChoice } from "../lib/location";
 import { useDocumentTitle } from "../lib/useDocumentTitle";
+import { usePlaceName } from "../lib/usePlaceName";
 
 const TOTAL = 3;
 type Step = 1 | 2 | 3;
@@ -228,7 +223,7 @@ function HomeStep({
   const [location, setLocation] = useState<LocationChoice>(() =>
     me.home ? homeChoice(me.home) : readStoredLocation(),
   );
-  const place = placeName(location, t);
+  const place = usePlaceName(location);
 
   const save = () =>
     settings.mutate(

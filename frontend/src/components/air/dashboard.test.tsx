@@ -325,4 +325,59 @@ describe("review fixes", () => {
     const stored = JSON.parse(window.localStorage.getItem("vaayora.location") ?? "{}");
     expect(stored).toMatchObject({ kind: "gps", lat: 19.15, lon: 72.85 });
   });
+
+  it("names the town around a GPS fix, sending only the grid-cell centre", async () => {
+    const user = userEvent.setup();
+    const asked: URLSearchParams[] = [];
+    server.use(
+      http.get(`${API_BASE_URL}/geo/reverse`, ({ request }) => {
+        const params = new URL(request.url).searchParams;
+        asked.push(params);
+        const hindi = params.get("lang") === "hi";
+        return HttpResponse.json({
+          place: hindi
+            ? { name: "मुंबई", region: "महाराष्ट्र" }
+            : { name: "Mumbai", region: "Maharashtra" },
+          grid_cell: "191_728",
+          source: "OpenStreetMap",
+          attribution: "© OpenStreetMap contributors",
+        });
+      }),
+    );
+    const getCurrentPosition = vi.fn((ok: PositionCallback) =>
+      ok({ coords: { latitude: 19.1234567, longitude: 72.8765432 } } as GeolocationPosition),
+    );
+    vi.stubGlobal("navigator", { ...navigator, geolocation: { getCurrentPosition } });
+    await openHome();
+    await user.click(screen.getByRole("button", { name: "Use my location" }));
+    expect(
+      await screen.findByRole("region", { name: /Air now · Near Mumbai, Maharashtra/ }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/· Near Mumbai, Maharashtra/, { selector: "label span" }),
+    ).toBeInTheDocument(); // location box
+    expect(asked[0]?.get("lat")).toBe("19.15");
+    expect(asked[0]?.get("lon")).toBe("72.85");
+    expect(asked.map((q) => q.toString()).join()).not.toContain("19.123");
+
+    await i18n.changeLanguage("hi");
+    expect(
+      await screen.findByText(/मुंबई, महाराष्ट्र के पास/, { selector: "label span" }),
+    ).toBeInTheDocument();
+    await i18n.changeLanguage("en");
+  });
+
+  it("keeps 'Near you' when no town name is known", async () => {
+    const user = userEvent.setup();
+    server.use(
+      http.get(`${API_BASE_URL}/geo/reverse`, () => new HttpResponse(null, { status: 503 })),
+    );
+    const getCurrentPosition = vi.fn((ok: PositionCallback) =>
+      ok({ coords: { latitude: 19.1, longitude: 72.9 } } as GeolocationPosition),
+    );
+    vi.stubGlobal("navigator", { ...navigator, geolocation: { getCurrentPosition } });
+    await openHome();
+    await user.click(screen.getByRole("button", { name: "Use my location" }));
+    expect(await screen.findByRole("region", { name: /Air now · Near you/ })).toBeInTheDocument();
+  });
 });

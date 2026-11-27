@@ -4,14 +4,9 @@ import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent 
 import { useTranslation } from "react-i18next";
 
 import { currentLanguage } from "../../i18n";
+import { usePlaceName } from "../../lib/usePlaceName";
 import { api, type Place } from "../../lib/api";
-import {
-  cellCenter,
-  getGpsPosition,
-  placeName,
-  type GpsError,
-  type LocationChoice,
-} from "../../lib/location";
+import { cellCenter, getGpsPosition, type GpsError, type LocationChoice } from "../../lib/location";
 
 export type Day = "today" | "tomorrow";
 
@@ -142,7 +137,7 @@ export function LocationSearchPill({
                 : results.length === 0
                   ? t("location.noResults")
                   : t("location.resultsCount", { count: results.length });
-  const currentPlace = placeName(location, t);
+  const currentPlace = usePlaceName(location);
 
   return (
     <div>

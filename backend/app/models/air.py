@@ -111,6 +111,22 @@ class Forecast(BaseModel):
     days: list[DayOutlook]
 
 
+class NearbyPlace(BaseModel):
+    """Town or district for a ~11 km grid cell (OpenStreetMap). Names the area, not the user."""
+
+    name: str
+    region: str | None = None
+
+
+class ReversePlace(BaseModel):
+    """`GET /geo/reverse` result. `place` is null when no name is known or the lookup is down."""
+
+    place: NearbyPlace | None
+    grid_cell: str
+    source: str = "OpenStreetMap"
+    attribution: str = "© OpenStreetMap contributors"
+
+
 class Place(BaseModel):
     """`GET /geo/search` result."""
 

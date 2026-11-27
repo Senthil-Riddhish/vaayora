@@ -12,6 +12,7 @@ export type HourlyAqi = Schemas["HourlyAqi"];
 export type DayOutlook = Schemas["DayOutlook"];
 export type TimeWindow = Schemas["TimeWindow"];
 export type Place = Schemas["Place"];
+export type ReversePlace = Schemas["ReversePlace"];
 export type PollutantValue = Schemas["PollutantValue"];
 export type Category = AqiReading["category"];
 export type Pollutant = AqiReading["dominant_pollutant"];
@@ -121,6 +122,11 @@ export const api = {
     request<Forecast>("GET", "/aqi/forecast", { params: coords(lat, lon), signal }),
   searchPlaces: (q: string, lang: "en" | "hi", signal?: AbortSignal) =>
     request<Place[]>("GET", "/geo/search", { params: { q, lang }, signal }),
+  reversePlace: (lat: number, lon: number, lang: "en" | "hi", signal?: AbortSignal) =>
+    request<ReversePlace>("GET", "/geo/reverse", {
+      params: { ...coords(lat, lon), lang },
+      signal,
+    }),
 };
 
 /** Signed-in routes. The token comes from the current Supabase session. */
