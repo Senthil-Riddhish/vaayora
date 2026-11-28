@@ -9,10 +9,11 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app import __version__
-from app.api import aqi, geo, health, me, members
+from app.api import aqi, geo, health, impact, me, members, plans
 from app.auth import TokenVerifier
 from app.config import Settings, get_settings
 from app.crypto import HealthCipher
+from app.db.actions import ActionRepo
 from app.db.cache import Cache, MemoryCache, PostgresCache
 from app.db.family import FamilyRepo
 from app.db.pool import create_pool
@@ -22,6 +23,7 @@ from app.ratelimit import RateLimiter
 from app.security import SecurityHeadersMiddleware
 from app.services.air import AirService
 from app.services.family import FamilyService
+from app.services.plans import PlanService
 
 logger = logging.getLogger(__name__)
 
@@ -51,6 +53,11 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             supabase_url=settings.supabase_url,
             service_key=service_key.get_secret_value() if service_key else None,
         )
+        app.state.plan_service = PlanService(
+            family=app.state.family_service,
+            air=app.state.air_service,
+            actions=ActionRepo(pool),
+        )
         try:
             yield
         finally:
@@ -75,6 +82,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.limiters = {
         "aqi": RateLimiter(limit=60, window_s=60),
         "geo": RateLimiter(limit=30, window_s=60),
+        "calc": RateLimiter(limit=60, window_s=60),
         "me": RateLimiter(limit=120, window_s=60),  # per signed-in user
         "auth": RateLimiter(limit=240, window_s=60),  # per IP, before token checks
     }
@@ -94,6 +102,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(aqi.router)
     app.include_router(me.router)
     app.include_router(members.router)
+    app.include_router(plans.router)
+    app.include_router(impact.router)
     return app
 
 

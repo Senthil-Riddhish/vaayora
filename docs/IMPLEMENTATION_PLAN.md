@@ -463,6 +463,59 @@ both languages. Coverage ≥ 85 % overall, ≥ 95 % `compute/`.
 
 ---
 
+### 11b. Phase 4 in detail: plans & impact (decisions confirmed 2026-11-27, awaiting PROCEED)
+
+Decisions: trip distance **estimated from travel minutes** × typical city speed per mode (shown as
+"about") · purifier = **calculator, nothing saved** · "Mark as done" **saved** with monthly totals ·
+plans shown on the **signed-in Dashboard** ("Today for your family") **+ a plan page per person**.
+
+**Rules carried over from P3 reviews:** masks give **no** protection credit for ages 0–5 (not
+advised) and reduced credit for 6–12 (poor fit); every plan carries the "not medical advice —
+see a doctor if…" line. No diagnosis: plans talk about exposure and timing only.
+
+**Backend: compute (pure, no I/O, ≥ 95 % tested, table-driven incl. AQI 0, 500+, missing hours)**
+
+| File | What it does |
+|---|---|
+| `compute/factors.yaml` | Every number with its source: breathing rates by age band and activity (US EPA Exposure Factors Handbook 2011, ch. 6), mask filtration by type with fit (published fit-test studies), typical urban speeds per mode, emission factors per passenger-km (CO₂, PM2.5) for car petrol/diesel, two-wheeler, auto (CNG), bus, metro, walk/cycle (India GHG Platform / ARAI / ICCT), everyday equivalents. Loaded once, validated by a Pydantic model |
+| `compute/risk.py` | Sensitivity per member: **higher** (0–5, 60+, asthma, COPD, heart disease, pregnancy), **raised** (6–17, allergies), **typical**. Hourly risk level (`low / moderate / high / very_high`) from the hour's AQI category following CPCB's health statements (sensitive groups move up one level from "Satisfactory"). Conditions are used only with health consent, decrypted in the request |
+| `compute/exposure.py` | Inhaled PM2.5 dose (µg) = concentration × breathing rate × hours × (1 − mask credit). "Exposure avoided" = the member's usual outdoor time spread over the day vs. the same minutes in the cleanest window with the advised mask; returns µg and % |
+| `compute/daily_plan.py` | Per member, as **codes + numbers** (frontend translates): mask advice (`none_needed / n95_advised / not_for_age`), outdoor advice (`ok / shorten / avoid`), best window today, school/office notes (e.g. outdoor sport → indoors at Poor+ for children), indoor tips (windows shut at peak hours, purifier on), one low-emission tip from the travel mode, exposure avoided, `disclaimer: true` |
+| `compute/impact.py` | Options from travel mode + estimated km (car → metro/bus/carpool, two-wheeler → bus/metro, short trips → walk/cycle, "work/study from home today"): CO₂ kg and PM2.5 g saved per day and per month, plus an everyday equivalent |
+| `compute/purifier.py` | Room volume (area × height, default 2.8 m) and CADR → air changes per hour → minutes to remove 90 % of particles (well-mixed room model, AHAM CADR), with presets for "I don't know" (small / medium / large purifier and room) |
+
+**Backend: API & data**
+
+| Endpoint | Notes |
+|---|---|
+| `GET /plans/today` | Signed in. Home area required (`409 home_required` → UI links to Settings). Uses the home cell's forecast (cached) + members; returns each member's plan plus the AQI source, timestamp and stale flag |
+| `GET /plans/{member_id}?day=today\|tomorrow` | One member's plan + hourly risk for the chart |
+| `GET /impact/options` | Options per member with savings (codes + numbers) |
+| `POST /impact/actions` | `{member_id, option}`; the **server recomputes** savings (client numbers never trusted); once per member, option and local day (`409 already_done`) |
+| `GET /impact/summary` | This month's totals (CO₂ kg, PM2.5 g, actions count) |
+| `GET /purifier?room_m2&cadr_m3h&height_m` | Public, stateless, rate-limited calculator (keeps all maths on the backend) |
+| `migrations/0003_actions.sql` | `actions(id, family_id → families cascade, member_id → members cascade, option, local_date, co2_kg, pm25_g, created_at)`, unique `(member_id, option, local_date)`; same lock-down as 0002 (no anon/authenticated access, RLS owner policy as backup). I show the SQL and run it on Supabase after your OK |
+
+**Frontend**
+
+| Piece | What it does |
+|---|---|
+| Dashboard (signed in) | "Today for your family": one short `MemberPlanCard` per person (mask, best time out, outdoor advice), source + time; links to the plan page. Guests see the dashboard as today |
+| `/family/:id/plan` | Full plan: the advice list, exposure avoided, hourly risk chart (Recharts, lazy) **with a table view and a text summary**, disclaimer |
+| `/impact` | Options per person with "about" CO₂ / PM numbers and an everyday equivalent, **Mark as done**, this month's totals, purifier calculator. Guests keep the sign-in prompt; the calculator is public |
+| i18n | All new codes in en + hi in the same change |
+
+**Tests:** compute tables at every boundary; API tests against the disposable Postgres (cross-user
+isolation for plans and actions, home required, already done, server-side recompute); frontend
+tests with axe for the new cards, plan page, impact page and calculator.
+
+**Review:** `domain-reviewer` checks every factor, threshold and the health wording before you
+see it; security and a11y reviewers as usual.
+
+**Risks:** factor values vary across sources, so each one is cited and shown as "about".
+Initial JS is at the 200 KB limit, so the new pages and the chart stay lazy-loaded (initial size
+must not grow).
+
 ## 12. Known deviations & risks (please confirm on approval)
 
 1. **Accent contrast**: white text on `#ff385c` is ~3.5:1 (WCAG AA needs 4.5:1 for 16 px text).

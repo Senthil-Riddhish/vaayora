@@ -1,8 +1,7 @@
-import i18n from "i18next";
+import i18n, { type BackendModule } from "i18next";
 import { initReactI18next } from "react-i18next";
 
 import en from "./en.json";
-import hi from "./hi.json";
 
 export const LANGUAGES = ["en", "hi"] as const;
 export type Language = (typeof LANGUAGES)[number];
@@ -49,16 +48,46 @@ function applyToDocument(language: Language): void {
   }
 }
 
-void i18n.use(initReactI18next).init({
-  resources: { en: { translation: en }, hi: { translation: hi } },
-  lng: readStoredLanguage(),
-  fallbackLng: DEFAULT_LANGUAGE,
-  supportedLngs: [...LANGUAGES],
-  interpolation: { escapeValue: false },
-  initAsync: false,
-});
+/**
+ * English is built in; Hindi text is a separate file fetched the first time Hindi is used,
+ * so English readers never download it (keeps the first load under budget).
+ */
+const lazyHindi: BackendModule = {
+  type: "backend",
+  init() {},
+  read(language, _namespace, callback) {
+    if (language !== "hi") {
+      callback(null, language === "en" ? en : {});
+      return;
+    }
+    import("./hi.json").then(
+      (module) => callback(null, module.default),
+      (error: unknown) => callback(error instanceof Error ? error : String(error), null),
+    );
+  },
+};
+
+/** Resolves once the starting language's text is available (immediately for English). */
+export const i18nReady = i18n
+  .use(lazyHindi)
+  .use(initReactI18next)
+  .init({
+    resources: { en: { translation: en } },
+    partialBundledLanguages: true,
+    lng: readStoredLanguage(),
+    fallbackLng: DEFAULT_LANGUAGE,
+    supportedLngs: [...LANGUAGES],
+    interpolation: { escapeValue: false },
+    // Never suspend: while Hindi loads after a switch, English stays on screen.
+    react: { useSuspense: false },
+  });
 
 applyToDocument(isLanguage(i18n.language) ? i18n.language : DEFAULT_LANGUAGE);
+
+// Offline or a failed download: show English rather than English text marked lang="hi".
+i18n.on("failedLoading", (language) => {
+  if (language === "hi" && i18n.language === "hi") void i18n.changeLanguage(DEFAULT_LANGUAGE);
+});
 
 i18n.on("languageChanged", (language) => {
   if (isLanguage(language)) {

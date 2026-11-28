@@ -9,6 +9,7 @@ import { LocationSearchPill, type Day } from "../components/air/LocationSearchPi
 import { PollutantGrid } from "../components/air/PollutantGrid";
 import { WeatherStrip } from "../components/air/WeatherStrip";
 import { SetupCard } from "../components/family/SetupCard";
+import { FamilyToday } from "../components/plan/FamilyToday";
 import { ButtonLink } from "../components/ui/Button";
 import { ErrorState } from "../components/ui/ErrorState";
 import { api } from "../lib/api";
@@ -38,7 +39,8 @@ function Skeleton({ className }: { className: string }) {
 
 /**
  * Home page for everyone: live air for the chosen place. Signed-in users start at their saved
- * home area (a place picked here applies to this visit only). Family plans join in P4.
+ * home area (a place picked here applies to this visit only), plus today's plan for each
+ * family member.
  */
 export default function Dashboard() {
   const { t } = useTranslation();
@@ -153,6 +155,7 @@ export default function Dashboard() {
       </div>
 
       <div className="mt-section flex flex-col gap-section">
+        {signedIn && me.data ? <FamilyToday me={me.data} day={day} /> : null}
         {forecast.isPending ? (
           <Skeleton className="h-[28rem]" />
         ) : forecast.isError ? (

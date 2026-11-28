@@ -4,8 +4,9 @@ import { setupServer } from "msw/node";
 import { API_BASE_URL } from "../lib/api";
 import { PLACES, makeForecast, makeReading } from "./airFixtures";
 import { familyHandlers, resetFamilyStore } from "./familyFixtures";
+import { planHandlers, resetPlanStore } from "./planFixtures";
 
-export { resetFamilyStore };
+export { resetFamilyStore, resetPlanStore };
 
 /** Default happy-path API; tests override per case with `server.use(...)`. */
 export const handlers = [
@@ -24,6 +25,7 @@ export const handlers = [
     }),
   ),
   ...familyHandlers,
+  ...planHandlers,
 ];
 
 export const server = setupServer(...handlers);

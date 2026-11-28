@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 
 import type { Forecast } from "../../lib/api";
 import { formatDayHour, formatHour, formatNumber } from "../../lib/format";
+import { SegmentedToggle } from "../ui/SegmentedToggle";
 import { CategoryBadge } from "./CategoryBadge";
 
 const ForecastChart = lazy(() => import("./ForecastChart"));
@@ -48,32 +49,23 @@ export function ForecastSection({
         <h2 id="forecast-title" className="text-display-sm text-ink">
           {t("forecast.title")}
         </h2>
-        <div
-          role="group"
-          aria-label={t("forecast.viewLabel")}
-          className="inline-flex rounded-full border border-hairline p-0.5"
-        >
-          {(
-            [
-              ["chart", ChartColumn, t("forecast.chart")],
-              ["table", Table2, t("forecast.table")],
-            ] as const
-          ).map(([value, Icon, label]) => (
-            <button
-              key={value}
-              type="button"
-              aria-pressed={view === value}
-              onClick={() => setView(value)}
-              className={[
-                "inline-flex min-h-11 items-center gap-2 rounded-full px-4 text-button-sm transition-colors duration-150",
-                view === value ? "bg-ink text-canvas" : "text-muted hover:text-ink",
-              ].join(" ")}
-            >
-              <Icon aria-hidden="true" className="size-4" strokeWidth={1.75} />
-              {label}
-            </button>
-          ))}
-        </div>
+        <SegmentedToggle
+          label={t("forecast.viewLabel")}
+          value={view}
+          onChange={setView}
+          options={[
+            {
+              value: "chart",
+              label: t("forecast.chart"),
+              icon: <ChartColumn aria-hidden="true" className="size-4" strokeWidth={1.75} />,
+            },
+            {
+              value: "table",
+              label: t("forecast.table"),
+              icon: <Table2 aria-hidden="true" className="size-4" strokeWidth={1.75} />,
+            },
+          ]}
+        />
       </div>
 
       {summary ? <p className="mt-3 max-w-[70ch] text-body-md text-body">{summary}</p> : null}

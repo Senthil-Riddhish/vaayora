@@ -42,7 +42,12 @@ export default function ForecastChart({ hours, timeZone, bestWindow }: ForecastC
   return (
     <figure aria-label={t("forecast.chartLabel")} className="h-72 w-full">
       <ResponsiveContainer width="100%" height="100%">
-        <BarChart data={data} margin={{ top: 8, right: 8, bottom: 0, left: -16 }}>
+        <BarChart
+          data={data}
+          margin={{ top: 8, right: 8, bottom: 0, left: -16 }}
+          // The table view is the accessible alternative; avoid an unlabeled tab stop.
+          accessibilityLayer={false}
+        >
           <XAxis
             dataKey="time"
             ticks={ticks}

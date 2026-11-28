@@ -5,10 +5,9 @@ Phase details and exit criteria: `docs/WORKFLOW.md` §3.
 
 ## Status
 
-- **Current phase:** 3 done (PR #4 merged); 4 — Compute not started
-- **Side task (branch `feat/gps-place-name`):** GPS place name built, waiting for
-  the user's check + OK → commit + PR
-- **Next task:** present the Phase 4 plan (Compute) and wait for PROCEED
+- **Current phase:** 4 — Plans & impact (PR open, waiting for CI + merge)
+- **Side task done:** GPS place name ("Near <town>"), PR #5 merged
+- **Next task:** merge P4 PR → present the Phase 5 plan (AI chat) and wait for PROCEED
 
 ## Phases
 
@@ -83,6 +82,33 @@ Phase details and exit criteria: `docs/WORKFLOW.md` §3.
         uvicorn in a fresh terminal: exported shell variables override the settings file
   - [x] User OK → commit + PR
 - [ ] **4. Compute** — risk, exposure, impact, purifier
+  - [x] `compute/factors.py`: every number with its source (EPA EFH 2011 breathing rates,
+        Cherrie 2018 / van der Sande 2008 mask fit, India GHG Program road 2015 + rail
+        CO₂ factors, AHAM purifier model); assumptions marked
+  - [x] `risk.py` (CPCB health statements x sensitivity), `exposure.py`, `daily_plan.py`,
+        `impact.py`, `purifier.py`; hourly PM2.5 added to forecast hours
+  - [x] `GET /plans`, `GET /plans/{id}`, `GET /impact/options`, `POST /impact/actions`
+        (server recomputes savings), `GET /impact/summary`, public `GET /purifier`
+  - [x] Migration `0003_actions.sql` (same lock-down as 0002) applied to Supabase; verified:
+        no anon/authenticated access on any table, RLS on everywhere, member↔family FK, data kept
+  - [x] Frontend: Dashboard "Today for your family", plan page per person (advice, exposure
+        avoided, hourly risk chart + table), Impact page (mark as done, monthly total),
+        purifier calculator (public); en + hi
+  - [x] Hindi text now loads on demand: initial JS 196 KB gzip (was 199.7 / 204.9)
+  - [x] Reviews (domain, security, a11y) + fixes: no mask notes under 6 ("keep the trip
+        short" instead); missing data → mask "unknown" (never "no mask needed"); mask
+        "optional" at moderate risk; N95 caution (breathe comfortably, ask a doctor) for 60+,
+        heart/lung conditions, pregnancy; outdoor advice worded for the best window; school /
+        WFH notes from the daytime peak (+ WFH for sensitive adults on Very Poor days); air
+        out only in Good/Satisfactory windows; honest impact intro (CO₂, not smoke); exposure
+        "could mean"; metro proxy stated in the UI; "Hourly AQI (estimate)"; Hindi fixes.
+        Security: month range checked, DB enforces member↔family on actions, damaged home
+        cell → "set home area". A11y: h1 + title for guests on the plan page, focus kept
+        after "Mark as done", label-in-name, source from the API, solid chart bar edges,
+        legend instead of clipped axis words, previous plan kept while another day loads,
+        shared SegmentedToggle, calculator resets stale results, Hindi load failure → English
+  - [x] Tests: backend 301 (99 %), frontend 156; initial JS 196.4 KiB gzip (≈ 201 kB)
+  - [x] User check with a real account (OK) → commit + PR
 - [ ] **5. LLM gateway** — providers.yaml, quota, circuit breaker, privacy filter, templates
 - [ ] **6. Orchestrator** — `POST /chat`, ≤ 2 LLM calls, keyword fast path
 - [ ] **7. Frontend features** — dashboard, family, daily plan, chat, impact cards (en + hi)
@@ -92,9 +118,13 @@ Phase details and exit criteria: `docs/WORKFLOW.md` §3.
 
 ## Open items
 
-- Initial JS is ~199.7 KB gzip by the page-load measure (entry + i18n + jsx-runtime, gzip -9),
-  right at the 200 KB budget (earlier 172 KB figure counted the entry chunk only). Trim
-  before P7 adds more UI (e.g. lazy-load Supabase auth / i18n resources).
+- Initial JS is 196.4 KiB gzip (≈ 201 kB decimal) after Hindi went on demand. The budget unit
+  is KiB by our measure; pin it in WORKFLOW.md and add a CI size check, and trim before P7
+  (lazy-load the Supabase auth client from the entry chunk).
+- **P5 (chat):** a plan's `sensitivity`, `max_risk` and hourly risk are health-derived; the
+  orchestrator may send them only through `llm/privacy.py` to Groq (add a privacy test).
+- "Done today" accepts the browser date ±1 day of UTC, so one option could be logged on
+  three dates; fine for a personal total, revisit before any community totals.
 
 - `docs/PLAN.md` is referenced by `CLAUDE.md` but not in the repo yet; add it.
 - Default demo location: Delhi NCR (app stays location-agnostic).
@@ -118,6 +148,14 @@ Phase details and exit criteria: `docs/WORKFLOW.md` §3.
 ## Decisions log
 
 Short notes here; longer reasoning in `docs/decisions/NNNN-title.md`.
+
+- 2026-11-28 — P4: impact cards show CO₂ only. Tailpipe PM2.5 per km varies widely across
+  sources and emission standards, so no smoke-saved number is shown rather than an unsourced
+  one. Metro CO₂ uses India GHG Program's suburban-rail factor (no metro-specific factor).
+- 2026-11-28 — P4: sensitivity follows CPCB's statement naming children: under-13s are in the
+  "higher" group with 60+ and asthma/COPD/heart/pregnancy; 13-17 and allergies are "raised".
+- 2026-11-28 — P4: plans use `GET /plans?day=today|tomorrow` (not `/plans/today`); "done
+  today" uses the browser's local date, accepted within ±1 day of UTC.
 
 - 2026-11-27 — GPS place name: `GET /geo/reverse` looks up the town for the ~11 km grid-cell
   centre via OpenStreetMap Nominatim (zoom 10, en/hi), one attempt, ≤ 1 req/s app-wide,
