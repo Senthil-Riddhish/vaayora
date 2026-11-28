@@ -14,6 +14,9 @@
   /* Colours */
   --color-primary: #ff385c;
   --color-primary-active: #e00b41;
+  /* Accessibility over design (frontend/CLAUDE.md): white text on #ff385c is only 3.5:1, so
+     buttons use #e00b41 (4.9:1) and press to #c8102e (5.9:1); #ff385c stays for accents. */
+  --color-primary-pressed: #c8102e;
   --color-primary-disabled: #ffd1da;
   --color-error: #c13515;
   --color-error-hover: #b32505;

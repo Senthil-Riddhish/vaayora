@@ -5,9 +5,10 @@ Phase details and exit criteria: `docs/WORKFLOW.md` §3.
 
 ## Status
 
-- **Current phase:** 5 — AI chat (PR open, waiting for CI + merge)
+- **Current phase:** P6 Hardening built on `feat/p6-hardening` (all checks green, reviews
+  done); next: P7 personalised plans (IMPLEMENTATION_PLAN §11f, awaiting PROCEED)
 - **Side task done:** GPS place name ("Near <town>"), PR #5 merged
-- **Next task:** merge P5 PR → present the Phase 6 plan (hardening) and wait for PROCEED
+- **Next task:** finish P6: apply review fixes, your Hindi review, your app check → OK → PR
 
 ## Phases
 
@@ -109,7 +110,7 @@ Phase details and exit criteria: `docs/WORKFLOW.md` §3.
         shared SegmentedToggle, calculator resets stale results, Hindi load failure → English
   - [x] Tests: backend 301 (99 %), frontend 156; initial JS 196.4 KiB gzip (≈ 201 kB)
   - [x] User check with a real account (OK) → commit + PR #6, merged
-- [ ] **5. LLM gateway** — providers.yaml, quota, circuit breaker, privacy filter, templates
+- [x] **5. LLM gateway** — providers.yaml, quota, circuit breaker, privacy filter, templates
   - [x] `llm/`: providers.yaml (ids checked against live model lists), own httpx client,
         quota guard (memory + Supabase `llm_usage`), circuit breaker, privacy filter
         (names → member A, ages → bands, coordinates/PIN/phone/e-mail removed), gateway
@@ -153,18 +154,36 @@ Phase details and exit criteria: `docs/WORKFLOW.md` §3.
         sign-in is checked; load error with Try again; answers that arrive after leaving the page
         still saved, after a sign-in/out dropped; guest chat cleared on sign-in (reload keeps it)
   - [x] Tests: backend 456 (98 %), frontend 174; initial JS 197.7 KiB
-  - [x] User check with a real account (OK) → commit + PR
-- [ ] **6. Orchestrator** — `POST /chat`, ≤ 2 LLM calls, keyword fast path
-- [ ] **7. Frontend features** — dashboard, family, daily plan, chat, impact cards (en + hi)
+  - [x] User check with a real account (OK) → commit + PR #7, merged
+- [x] **6. Orchestrator** — `POST /chat`, ≤ 2 LLM calls, keyword fast path (PR #7, with 5)
+- [x] **7. Frontend features** — dashboard, family, daily plan, chat, impact cards (en + hi),
+      built across PRs #3-#7; hardening next (IMPLEMENTATION_PLAN §11e)
+- [ ] **P6 Hardening** (IMPLEMENTATION_PLAN §11e), branch `feat/p6-hardening`
+  - [x] Supabase client lazy-loaded: initial JS 197.7 → 144.5 KiB gzip; CI size budget 200 KiB
+        (`npm run check:size`)
+  - [x] Re-enter password to delete the account; backend `DELETE /me` needs a sign-in within
+        5 min (token `amr` time), else 403 `reauth_required`
+  - [x] Privacy contact line (shown when `VITE_PRIVACY_CONTACT_EMAIL` is set); "waking up the
+        server" notice after 3 s
+  - [x] Playwright journeys (guest, new account, signed-in day, delete, API down, cold start,
+        keyboard only), en + hi, desktop + 320 px, axe on every page; in CI
+  - [x] Contrast: primary buttons `#e00b41` (pressed `#c8102e`); Lighthouse mobile ≥ 90 / a11y 100
+  - [x] README.md and docs/PLAN.md
+  - [x] Reviews (security, a11y, domain, tests) + fixes: sign-in time read only from password /
+        code / link sign-ins and malformed values can't cause a 500; real password errors vs rate
+        limit / network; password-field errors announced, cleared on typing, password cleared on
+        close; waking notice floats at the bottom and gives up after 90 s; docs corrected (mask
+        ages, sensitive groups, hourly estimates); P7 plan corrected (EPA activity levels, fixed vs
+        movable routine items, 120 h forecast, inhaler wording, story cache key)
+  - [x] Tests: backend 481 (98 %), frontend 191, e2e 20
+  - [ ] Hindi review (review page) · your check → OK → commit + PR
+  - [ ] **You, Supabase dashboard:** Auth → turn on "Secure password change" and "Secure email change"
 - [ ] **8. RAG** — WHO / CPCB / GRAP / mask & purifier guides
 - [ ] **9. Check-ins** (optional) — symptoms, trends
 - [ ] **10. Deploy** — Render + Vercel, daily snapshot workflow
 
 ## Open items
 
-- Initial JS is 196.4 KiB gzip (≈ 201 kB decimal) after Hindi went on demand. The budget unit
-  is KiB by our measure; pin it in WORKFLOW.md and add a CI size check, and trim before P7
-  (lazy-load the Supabase auth client from the entry chunk).
 - **P10:** the daily GitHub job must also call the chat clean-up (delete chat_messages older
   than 48 h) so it runs even when nobody uses chat. Consider per-purpose keys (HKDF from
   HEALTH_DATA_ENCRYPTION_KEY for "health" / "chat") to rotate them separately.
@@ -174,7 +193,6 @@ Phase details and exit criteria: `docs/WORKFLOW.md` §3.
 - "Done today" accepts the browser date ±1 day of UTC, so one option could be logged on
   three dates; fine for a personal total, revisit before any community totals.
 
-- `docs/PLAN.md` is referenced by `CLAUDE.md` but not in the repo yet; add it.
 - Default demo location: Delhi NCR (app stays location-agnostic).
 - Before P1: turn off "Confirm email" in Supabase (Authentication → Sign In / Providers → Email).
 - **Before P10 (launch):** turn "Confirm email" back ON and make sign-up show the same "check your
@@ -184,10 +202,8 @@ Phase details and exit criteria: `docs/WORKFLOW.md` §3.
 - **User, Supabase dashboard:** Auth → minimum password length 8 + leaked-password protection;
   URL Configuration → Redirect URLs only exact origins (localhost:5173 now, production later), no wildcards.
 - `index.html` meta description stays English (SEO only, not visible UI).
-- **Deferred from P3 reviews:** re-authentication before `DELETE /me` (recent sign-in or password);
-  dedicated DB role instead of `postgres` (P10); contact line in the consent notice (needs a
-  project contact); P4 must give masks no protection for 0–5 and reduced protection for 6–12,
-  and ship the "not medical advice" line with every plan.
+- **Deferred from P3 reviews:** dedicated DB role instead of `postgres` (P10). (Re-auth before
+  delete and the contact line are done in P6; the contact e-mail is still to be chosen.)
 - **P10:** run uvicorn with `TRUSTED_PROXY_HOPS=1` (Render) and WITHOUT `--forwarded-allow-ips='*'`;
   daily job also runs `delete from public.cache where expires_at < now() - interval '7 days'`.
 - Nav label "Dashboard" kept (agreed in P1) though it is now the public home; revisit if wanted.

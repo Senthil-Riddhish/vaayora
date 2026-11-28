@@ -1,7 +1,10 @@
-import { screen, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { http, HttpResponse } from "msw";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { API_BASE_URL } from "../../lib/api";
+import { server } from "../../test/server";
 import { authState, renderApp } from "../../test/utils";
 
 describe("top bar — signed out", () => {
@@ -121,5 +124,57 @@ describe("skip link and footer", () => {
       "#main",
     );
     expect(screen.getByText("Vaayora gives guidance, not medical advice.")).toBeInTheDocument();
+  });
+});
+
+describe("Server waking notice", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("appears only when the server is slow to answer, and goes when it does", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    let answer: () => void = () => {};
+    server.use(
+      http.get(`${API_BASE_URL}/health`, async () => {
+        await new Promise<void>((resolve) => {
+          answer = resolve;
+        });
+        return HttpResponse.json({ status: "ok" });
+      }),
+    );
+    renderApp("/");
+    expect(screen.queryByText(/Waking up the server/)).toBeNull();
+    await vi.advanceTimersByTimeAsync(3100);
+    expect(await screen.findByText(/Waking up the server/)).toBeInTheDocument();
+    answer();
+    await waitFor(() => expect(screen.queryByText(/Waking up the server/)).toBeNull());
+  });
+
+  it("stays hidden when the server answers quickly with an error", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    server.use(http.get(`${API_BASE_URL}/health`, () => HttpResponse.json({}, { status: 500 })));
+    renderApp("/");
+    await vi.advanceTimersByTimeAsync(3100);
+    expect(screen.queryByText(/Waking up the server/)).toBeNull();
+  });
+
+  it("gives up after 90 s if the server never answers", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    server.use(http.get(`${API_BASE_URL}/health`, () => new Promise<never>(() => {})));
+    renderApp("/");
+    await vi.advanceTimersByTimeAsync(3100);
+    expect(await screen.findByText(/Waking up the server/)).toBeInTheDocument();
+    await vi.advanceTimersByTimeAsync(90_000);
+    await waitFor(() => expect(screen.queryByText(/Waking up the server/)).toBeNull());
+  });
+
+  it("shows nothing after the page is closed early", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    server.use(http.get(`${API_BASE_URL}/health`, () => new Promise<never>(() => {})));
+    const { unmount } = renderApp("/");
+    unmount();
+    await vi.advanceTimersByTimeAsync(3100);
+    expect(screen.queryByText(/Waking up the server/)).toBeNull();
   });
 });

@@ -8,7 +8,7 @@ import { TextInput } from "../components/ui/TextInput";
 import { useAuth } from "../lib/auth";
 import { authErrorCode, type AuthErrorCode } from "../lib/authErrors";
 import { DEFAULT_SIGNED_IN_PATH } from "../lib/returnTo";
-import { supabase } from "../lib/supabase";
+import { getSupabase } from "../lib/supabase";
 import { useDocumentTitle } from "../lib/useDocumentTitle";
 import { validatePassword, type PasswordError } from "../lib/validation";
 
@@ -37,6 +37,7 @@ export default function ResetPassword() {
       passwordRef.current?.focus();
       return;
     }
+    const supabase = await getSupabase();
     if (!supabase) {
       setFormError("notConfigured");
       return;

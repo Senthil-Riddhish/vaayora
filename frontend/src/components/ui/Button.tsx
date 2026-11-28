@@ -10,7 +10,7 @@ const BASE =
 const VARIANTS: Record<Variant, string> = {
   // design: button-primary / -active / -disabled
   primary:
-    "bg-primary text-on-primary active:bg-primary-active disabled:bg-primary-disabled disabled:active:bg-primary-disabled",
+    "bg-primary-active text-on-primary hover:bg-primary-pressed active:bg-primary-pressed disabled:bg-primary-disabled disabled:active:bg-primary-disabled",
   // design: button-secondary (white fill, 1px ink outline)
   secondary:
     "bg-canvas text-ink border border-ink hover:bg-surface-soft disabled:border-border-strong disabled:text-muted",

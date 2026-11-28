@@ -5,6 +5,7 @@ import { Outlet, useLocation } from "react-router";
 import { PageSkeleton } from "../ui/PageSkeleton";
 import { Footer } from "./Footer";
 import { LanguageProfileSync } from "./LanguageProfileSync";
+import { ServerWaking } from "./ServerWaking";
 import { TopNav } from "./TopNav";
 
 /**
@@ -37,7 +38,10 @@ export function RootLayout() {
       </a>
       <LanguageProfileSync />
       <TopNav />
-      <main ref={mainRef} id="main" tabIndex={-1} className="flex-1 focus:outline-none">
+      <ServerWaking />
+      {/* At least one screen tall: the footer starts below the fold, so it never jumps into
+          view while a page or its data loads (layout shift). */}
+      <main ref={mainRef} id="main" tabIndex={-1} className="min-h-dvh flex-1 focus:outline-none">
         <Suspense fallback={<PageSkeleton />}>
           <Outlet />
         </Suspense>

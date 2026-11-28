@@ -519,7 +519,7 @@ see it; security and a11y reviewers as usual.
 Initial JS is at the 200 KB limit, so the new pages and the chart stay lazy-loaded (initial size
 must not grow).
 
-### 11c. Phase 5 in detail: AI chat (decisions confirmed 2026-11-28, awaiting PROCEED)
+### 11c. Phase 5 in detail: AI chat (done, PR #7)
 
 Decisions: **own small AI client** on httpx (all three providers speak the OpenAI-style chat
 API) instead of LiteLLM, so CLAUDE.md is updated to match · **guests may chat** about air only
@@ -584,7 +584,7 @@ diagnosis), accessibility. **Risks:** free-tier limits change (config, quota gua
 quality of free models (compare two, templates as floor); the chat page stays lazy-loaded so
 the first download doesn't grow.
 
-### 11d. Phase 5 addition: today's chat history (decisions confirmed 2026-11-28, PROCEED given)
+### 11d. Phase 5 addition: today's chat history (done, PR #7)
 
 Decisions: signed-in users' chat is **saved to their account in Supabase for the current day
 only** and deleted automatically once the date changes · guests keep the chat **only until the
@@ -644,6 +644,172 @@ axe. **Review**: security (encryption, isolation, deletion), accessibility.
 
 **Docs**: CLAUDE.md and the plan currently say "no server-side chat memory"; updated to "today's
 chat only, encrypted, deleted the next day".
+
+### 11e. Phase 6 in detail: hardening (decisions confirmed 2026-11-28, awaiting PROCEED)
+
+Decisions: end-to-end tests **fully mocked** (Supabase sign-in and our API faked inside
+Playwright; no real accounts, runs in CI) · Hindi reviewed through a **private review page**
+(every phrase, English next to Hindi, by screen; mark OK or type a better version) · include
+**re-enter password before deleting the account** and a **contact line** in the privacy notice.
+
+Goal: a demo-ready prototype that runs locally, works for keyboard and screen-reader users in
+both languages, stays within its performance budget and explains every error plainly.
+
+**1. End-to-end journeys (Playwright, English and Hindi, desktop and 320 px phone)**
+| Journey | Checks |
+|---|---|
+| Guest | Dashboard loads AQI + forecast, place search, "Use my location" (faked), chart ↔ table, Today/Tomorrow, chat with a suggested question, sign-in prompts on Family/Impact |
+| New account | Sign up → setup card → consent → home area → add two people → Dashboard family plans |
+| Signed-in day | Full plan page, Impact "mark as done" + monthly total, purifier calculator, chat question about a family member, leave and return (history kept), Clear chat |
+| Settings | Change home area, health details off/on, language switch persists, delete account (with password) |
+| Failure | API down → plain error + Try again everywhere; AI down → offline-answer note; slow server (Render cold start) message |
+Every page in every journey also runs **axe** (no violations) in both languages.
+
+**2. Accessibility pass**
+- Keyboard-only run of all journeys (focus order, visible focus, no traps, skip link).
+- 320 px and 200 % zoom on every page: no horizontal scroll, nothing clipped (screenshots).
+- Reduced motion respected everywhere; contrast check of every token pair in use.
+- A short screen-reader checklist (VoiceOver on Mac) for you to try on the key pages; I fix
+  whatever you find.
+- Remaining small items from reviews: one shared segmented toggle (Dashboard day switch,
+  Login), consistent error styling.
+
+**3. Performance**
+- Pin the budget (≤ 200 KiB gzip initial JS) in WORKFLOW.md and add a **CI size check** so a
+  pull request fails if it grows past it.
+- Trim the first download: load the Supabase sign-in client only when needed (largest
+  piece of the entry chunk), so later features have room.
+- Lighthouse (mobile) on Dashboard, Chat and Plan: Performance ≥ 85, Accessibility = 100.
+- Render free tier sleeps: the frontend pings `GET /health` on load and shows "Waking up the
+  server, this can take up to a minute" instead of a long blank wait.
+
+**4. Error and empty states**
+- Review every screen for: no data yet, API down, AI down, rate limited, stale data, signed
+  out, no family, no home area. Each gets a designed state with one clear action.
+
+**5. Security extras**
+- **Re-enter password to delete the account**: the Delete dialog asks for the current
+  password; the backend refuses `DELETE /me` unless the sign-in is fresh (re-authenticated
+  within the last 5 minutes, checked from the token's auth time). Tests for both.
+- **Contact line**: "Questions about your data: <email>" in the consent text and Settings
+  (en + hi). Done without a consent version bump: the line only appears once a contact e-mail
+  is configured, and it changes no terms (review note, 2026-11-28).
+
+**6. Hindi review**
+- A private review page (artifact) listing every English phrase with its Hindi, grouped by
+  screen, where you mark OK or type a replacement. I apply your edits, re-run the checks, and
+  you confirm in the app.
+
+**7. Docs**
+- `README.md`: what Vaayora is, setup (uv, npm, `.env` names via check_env), running, tests,
+  migrations, architecture diagram, privacy rules.
+- Add `docs/PLAN.md` (referenced by CLAUDE.md but missing): the product plan as built.
+- Update PROGRESS, decisions and the deferred list.
+
+**Not in this phase**: RAG (WHO/CPCB/GRAP sources), symptom check-ins, deployment (Render +
+Vercel + daily job) — later phases.
+
+**Milestone**: the whole app works end to end on your laptop in English and Hindi, all
+journeys and axe checks pass in CI, budgets enforced.
+
+### 11f. Phase 7 in detail: personalised family plans (draft 2026-11-28, starts after P6 is merged, awaiting PROCEED)
+
+Decisions (from our discussion; please confirm on approval):
+- **1A** AI explanations are **on by default**; an account setting turns them off.
+- **2A** Two optional yes/no questions per person: *carries a reliever inhaler* and
+  *gets breathless easily on bad air days*.
+- **3A** Phase 6 is finished and merged first.
+- Code still decides every action, time, number and risk level. The AI only explains them.
+- Health-related AI text goes to **Groq only**, after anonymising; never Gemini or OpenRouter.
+- No new medical data beyond the two yes/no questions (no medicine names, reports or notes).
+
+Goal: each person's full plan reads as if written for their own day, explains *why*, and still
+works with every AI provider down.
+
+**1. "Their usual day" (new profile details, all optional)**
+| Detail | Stored as | Used for |
+|---|---|---|
+| Routine items (max 6): morning walk, school, office, travel out, travel back, play/sport, exercise | kind + start hour + length in minutes + effort (light / moderate / hard) | Risk at *their* hours; "move your 6 am walk to 3–5 pm" |
+| Reliever inhaler | yes / no (health: encrypted, only with health consent) | On days when *their own* risk is Moderate or worse, a fixed line from code: "keep your inhaler with you, as your doctor advised" (caregiver version for children and people over 60: "keep their inhaler with them"), plus "if it's needed more than usual, see a doctor". Never when or how much to use it. If "yes" with no condition recorded, the form suggests adding one, and the person is treated as at least "raised" |
+| Breathless easily on bad days | yes / no (health: encrypted, only with health consent) | Moves them one sensitivity step stricter, capped at "higher" (no change for people already there) |
+| Home: purifier + its CADR + room size (family level) | numbers, reusing the purifier calculator | "Run the bedroom purifier from 8 pm, at least about 25 min to clean, longer if windows leak" |
+| Sleeps in the purifier room | yes / no per person | Whether the purifier line applies to them |
+
+Times are stored rounded to the hour. Migration `0006` adds the columns; the edit form gains a
+"Their usual day" step. Every field can be skipped, and the plan works as today without them.
+Both yes/no answers are health data: deleted with the rest when health details are turned off
+and on `DELETE /me` (added to `_delete_health`), with tests.
+
+**2. Rules (code, no AI)**
+- `compute/routine.py`: for each routine item, the worst risk across its hours.
+  - **Movable** items (walk, play/sport, exercise): keep, move (to the best window that fits its
+    length, inside 07:00–19:00), shorten, or swap for an indoor option. On High or Very high
+    risk, "hard" effort is always swapped for an indoor option (CPCB advisory: avoid heavy
+    exertion).
+  - **Fixed** items (school, office, travel out/back): never moved; they get mask, travel mode
+    and the existing school/office notes for their hours.
+- Effort maps straight onto the EPA activity levels already in `factors.py` (absolute breathing
+  rates by age): light → light, moderate → moderate, hard → high intensity. Add the age-specific
+  high-intensity rates from the EPA Exposure Factors Handbook 2011, Table 6-2, with the
+  citation. No extra multiplier on top (it would count activity twice).
+- Daily plan gains `routine_advice`, `inhaler_reminder`, `purifier_advice`, and a 5-day
+  `outlook`. The forecast fetch grows from 72 h to 120 h for this; days 4–5 are less reliable,
+  so they show the category only ("less certain"), never an exact best window.
+- Unit tests for every rule, including "no routine given" and "all hours unknown".
+
+**3. AI explanations (Groq only, 1 call per person per day)**
+- `GET /plans/{member_id}/story?day=today|tomorrow` returns fixed fields: `brief`
+  (≤ 2 sentences), `routine_lines` (1 per routine item), `card_why` (1 sentence per action card),
+  `home` (≤ 2 sentences), `outlook` (1 sentence), plus `source: ai | template | off`.
+- **Sent** (anonymised): "member A", age group, condition types, the two yes/no answers,
+  routine (rounded hours), the computed plan, air category, main pollutant, wind, temperature,
+  language, and who it is written to (the caregiver for a child or a person over 60, the person
+  for an adult).
+  **Never sent**: name, exact age, coordinates, e-mail or account ID, other members, free text.
+- **Checks before showing** (any failure → that field falls back to the template text):
+  - valid JSON in the fixed shape, within the length limits;
+  - every number and time appears in the facts;
+  - banned topics: diagnosis, symptom reading, medicine names or doses, "safe / no risk"
+    promises, brands;
+  - no contradiction: wording that says "go out" on hours the code marks avoid, and the reverse.
+- The "not medical advice — see a doctor if…" line (en + hi) is a fixed field added by code,
+  never written by the AI.
+- Generated only when the person's full plan page is opened (never for every member on the
+  Dashboard), so each story is one Groq call that someone asked for.
+- Saved encrypted in Supabase (`plan_stories`), keyed by person, day and a hash of the *derived
+  plan* (actions, windows, risk levels, categories), not raw AQI values, so the hourly forecast
+  refresh doesn't trigger a new call unless the advice changes. Deleted the next day by the
+  hourly purge job.
+- Prompt in `orchestrator/prompts/plan_story.md`, in English and Hindi.
+- Settings: "AI-written explanations" switch (on by default). The page labels AI text
+  "Written by AI from Vaayora's data".
+- Consent text mentions that anonymised plan details go to Groq; the consent version is bumped,
+  so existing accounts see the consent screen once more.
+
+**4. Full-plan page redesign**
+- **Summary** at the top: one sentence for the day, risk badge, best time out as the focal
+  point; chips showing why (60+ · asthma · metro 40 min) with an Edit link.
+- **Member switcher**: move between family members without going back.
+- **24-hour timeline**: one strip coloured by risk (with category words, not colour alone),
+  their routine items marked on it, best window highlighted, a "now" line. Table view stays.
+- **Action cards**: Going out, Mask, At home, Getting around, each with one action and a
+  "Why?" that opens the explanation.
+- **Exposure bars**: usual day vs following the plan.
+- **5-day outlook** strip for this person.
+- **Mark as done** on the travel card, linked to the Impact page.
+- All text in en + hi; works at 320 px, keyboard and screen reader; axe clean.
+
+**5. Tests**
+- Backend: rules, story validator (each banned case), privacy (nothing identifying in the
+  prompt), Groq-only routing for stories, cache hit and miss, fallback when Groq is down.
+- Frontend: unit tests for each new component, plus the Playwright journey extended to the new
+  page with the AI on, off and down, in both languages.
+
+**Not in this phase**: symptom check-ins (P9), RAG sources, deployment.
+
+**Milestone**: opening Dad's full plan shows advice for his own walk and commute times, a
+timeline of his day, and short explanations, all in English or Hindi, with the plan still
+complete when the AI is off or down.
 
 ## 12. Known deviations & risks (please confirm on approval)
 

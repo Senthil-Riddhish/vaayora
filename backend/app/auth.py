@@ -11,9 +11,11 @@ most one refresh per minute (key rotation without letting junk tokens hammer Sup
 
 import asyncio
 import logging
+import math
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from typing import Annotated, Any
 from uuid import UUID
 
@@ -45,6 +47,43 @@ class AuthUnavailable(AppError):
 @dataclass(frozen=True)
 class CurrentUser:
     id: UUID
+    # When the user last proved who they are (latest `amr` timestamp: password sign-in etc.).
+    # Unlike `iat`, it does not move when a token is merely refreshed.
+    authenticated_at: datetime | None = None
+
+    def recently_authenticated(self, within_s: float, now: datetime | None = None) -> bool:
+        """True if the latest sign-in was at most `within_s` ago (30 s of clock skew allowed).
+        `now` must be timezone-aware."""
+        if self.authenticated_at is None:
+            return False
+        age = ((now or datetime.now(UTC)) - self.authenticated_at).total_seconds()
+        return -LEEWAY_S <= age <= within_s
+
+
+# Sign-in methods where the person proved who they are just now. Anything else (for example
+# `token_refresh`, `anonymous`, or single sign-on that can finish without a password) never
+# counts as a fresh sign-in.
+PRESENCE_METHODS = frozenset({"password", "otp", "magiclink", "recovery", "mfa/totp"})
+
+
+def _authenticated_at(claims: dict[str, Any]) -> datetime | None:
+    """Latest `amr` timestamp from a presence-proving method. Malformed values count as none."""
+    amr = claims.get("amr")
+    if not isinstance(amr, list):
+        return None
+    stamps: list[float] = []
+    for entry in amr:
+        if not isinstance(entry, dict) or entry.get("method") not in PRESENCE_METHODS:
+            continue
+        stamp = entry.get("timestamp")
+        if isinstance(stamp, int | float) and not isinstance(stamp, bool) and math.isfinite(stamp):
+            stamps.append(float(stamp))
+    if not stamps:
+        return None
+    try:
+        return datetime.fromtimestamp(max(stamps), UTC)
+    except (OverflowError, OSError, ValueError):
+        return None
 
 
 @dataclass
@@ -125,7 +164,9 @@ class TokenVerifier:
             )
             if claims.get("role") != "authenticated":
                 raise Unauthorized("Please sign in again.")
-            return CurrentUser(id=UUID(str(claims["sub"])))
+            return CurrentUser(
+                id=UUID(str(claims["sub"])), authenticated_at=_authenticated_at(claims)
+            )
         except (jwt.PyJWTError, ValueError) as exc:
             raise Unauthorized("Please sign in again.") from exc
 

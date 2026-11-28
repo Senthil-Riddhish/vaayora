@@ -9,6 +9,10 @@ import { resetChatStore, resetFamilyStore, resetPlanStore, server } from "./serv
 
 // Any request without a handler fails the test (no real network in unit tests).
 beforeAll(() => server.listen({ onUnhandledFrame: "error" }));
+// Hindi text loads on demand in the app; load it once up front so tests never race it.
+beforeAll(async () => {
+  await i18n.loadLanguages("hi");
+});
 afterAll(() => server.close());
 
 // Recharts' ResponsiveContainer needs ResizeObserver, which jsdom lacks.

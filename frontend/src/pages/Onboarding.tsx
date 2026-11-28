@@ -6,6 +6,7 @@ import { LocationSearchPill } from "../components/air/LocationSearchPill";
 import { FamilyManager } from "../components/family/FamilyManager";
 import { SignedInOnly } from "../components/layout/SignedInOnly";
 import { Button, ButtonLink } from "../components/ui/Button";
+import { PrivacyContact } from "../components/ui/PrivacyContact";
 import { ErrorState } from "../components/ui/ErrorState";
 import { PageContainer } from "../components/ui/PageContainer";
 import { PageSkeleton } from "../components/ui/PageSkeleton";
@@ -147,6 +148,7 @@ function ConsentStep({ me, headingRef, onDone }: StepProps & { me: Me; onDone: (
         <p>{t("onboarding.consentWhat")}</p>
         <p>{t("onboarding.consentHealthWhat")}</p>
         <p>{t("onboarding.consentControl")}</p>
+        <PrivacyContact />
       </div>
       <div className="mt-6 flex flex-col gap-4">
         <Checkbox

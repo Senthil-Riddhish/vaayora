@@ -26,6 +26,7 @@ from tests.family_fixtures import (
     TEST_DATABASE_URL,
     auth,
     jwks,
+    make_token,
 )
 
 needs_db = pytest.mark.skipif(not TEST_DATABASE_URL, reason="set TEST_DATABASE_URL to run")
@@ -402,3 +403,134 @@ async def test_per_user_rate_limit(
     assert (await api.get("/me", headers=auth(user))).status_code == 200
     assert code(await api.get("/me", headers=auth(user))) == "rate_limited"
     assert (await api.get("/me", headers=auth(other))).status_code == 200
+
+
+@needs_db
+@pytest.mark.parametrize("seconds_ago", [None, 301, 3600])
+async def test_delete_account_needs_a_fresh_sign_in(
+    api: httpx.AsyncClient, pool: asyncpg.Pool, seconds_ago: int | None
+) -> None:
+    user = await new_user(pool)
+    await consent(api, user)
+    r = await api.delete("/me", headers=auth(user, signed_in_seconds_ago=seconds_ago))
+    assert r.status_code == 403 and code(r) == "reauth_required"
+    assert await pool.fetchval("select count(*) from public.profiles") == 1  # nothing deleted
+
+
+class _StubFamily:
+    """Stands in for the family service: records whether deletion was reached."""
+
+    def __init__(self) -> None:
+        self.deleted: list[uuid.UUID] = []
+
+    async def delete_account(self, user_id: uuid.UUID) -> None:
+        self.deleted.append(user_id)
+
+
+@pytest.mark.parametrize(
+    ("amr", "status"),
+    [
+        (None, 403),
+        ([{"method": "password", "timestamp": "now"}], 403),  # malformed: not a number
+        ([{"method": "token_refresh", "timestamp": "fresh"}], 403),
+        ([{"method": "password", "timestamp": "fresh"}], 204),
+        ([{"method": "password", "timestamp": "stale"}], 403),
+    ],
+)
+async def test_delete_gate_without_a_database(
+    app: FastAPI, block_network: respx.MockRouter, amr: list[dict[str, object]] | None, status: int
+) -> None:
+    import time
+
+    now = int(time.time())
+    stamps = {"fresh": now - 10, "stale": now - 301}
+    if amr is not None:
+        amr = [{**e, "timestamp": stamps.get(str(e["timestamp"]), e["timestamp"])} for e in amr]
+    block_network.get(JWKS_URL).respond(json=jwks())
+    stub = _StubFamily()
+    async with httpx.AsyncClient() as http:
+        app.state.token_verifier = TokenVerifier(SUPABASE_URL, http)
+        app.state.family_service = stub
+        transport = httpx.ASGITransport(app=app, raise_app_exceptions=False)
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+            user = uuid.uuid4()
+            token = make_token(user, amr=amr)
+            r = await client.delete("/me", headers={"Authorization": f"Bearer {token}"})
+    assert r.status_code == status
+    if status == 403:
+        assert code(r) == "reauth_required" and stub.deleted == []
+        assert set(r.json()["error"]) <= {"code", "message"}  # nothing about the token echoed
+    else:
+        assert stub.deleted == [user]
+
+
+def test_authenticated_at_reads_the_latest_amr_entry() -> None:
+    from datetime import UTC, datetime
+
+    from app.auth import CurrentUser, _authenticated_at
+
+    claims = {
+        "amr": [{"method": "otp", "timestamp": 100}, {"method": "password", "timestamp": 200}]
+    }
+    when = _authenticated_at(claims)
+    assert when == datetime.fromtimestamp(200, UTC)
+    assert _authenticated_at({"amr": [{"method": "x", "timestamp": True}, "junk"]}) is None
+    assert _authenticated_at({}) is None
+    user = CurrentUser(id=uuid.uuid4(), authenticated_at=when)
+    assert user.recently_authenticated(300, now=datetime.fromtimestamp(400, UTC))
+    assert not user.recently_authenticated(300, now=datetime.fromtimestamp(600, UTC))
+    assert not CurrentUser(id=uuid.uuid4()).recently_authenticated(300)
+
+
+@pytest.mark.parametrize(
+    "amr",
+    [
+        "pwd",
+        {"method": "password"},
+        5,
+        True,
+        [],
+        [{"method": "password", "timestamp": "1700000000"}],
+        [{"method": "password", "timestamp": None}],
+        [{"method": "password"}],
+        [["password", 1700000000]],
+        [{"method": "password", "timestamp": 1e20}],
+        [{"method": "password", "timestamp": float("inf")}],
+        [{"method": "token_refresh", "timestamp": 1700000000}],
+        [{"method": "anonymous", "timestamp": 1700000000}],
+        [{"method": "oauth", "timestamp": 1700000000}],
+    ],
+)
+def test_odd_or_passwordless_amr_is_no_fresh_sign_in(amr: object) -> None:
+    from app.auth import _authenticated_at
+
+    assert _authenticated_at({"amr": amr}) is None
+
+
+def test_amr_keeps_good_entries_among_bad_ones() -> None:
+    from datetime import UTC, datetime
+
+    from app.auth import _authenticated_at
+
+    claims = {
+        "amr": [
+            {"method": "password", "timestamp": "1700000000"},
+            {"method": "token_refresh", "timestamp": 1800000000},
+            {"method": "password", "timestamp": 200.5},
+        ]
+    }
+    assert _authenticated_at(claims) == datetime.fromtimestamp(200.5, UTC)
+
+
+def test_recently_authenticated_edges() -> None:
+    from datetime import UTC, datetime
+
+    from app.auth import LEEWAY_S, CurrentUser
+
+    signed_in = datetime.fromtimestamp(10_000, UTC)
+    user = CurrentUser(id=uuid.uuid4(), authenticated_at=signed_in)
+    at = lambda s: datetime.fromtimestamp(10_000 + s, UTC)  # noqa: E731
+    assert user.recently_authenticated(300, now=at(300))
+    assert not user.recently_authenticated(300, now=at(300.001))
+    assert user.recently_authenticated(300, now=at(-LEEWAY_S))  # clock skew allowed
+    assert not user.recently_authenticated(300, now=at(-LEEWAY_S - 1))  # from the future

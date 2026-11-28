@@ -11,6 +11,7 @@ export { resetChatStore, resetFamilyStore, resetPlanStore };
 
 /** Default happy-path API; tests override per case with `server.use(...)`. */
 export const handlers = [
+  http.get(`${API_BASE_URL}/health`, () => HttpResponse.json({ status: "ok", version: "test" })),
   http.get(`${API_BASE_URL}/aqi/current`, () => HttpResponse.json(makeReading())),
   http.get(`${API_BASE_URL}/aqi/forecast`, () => HttpResponse.json(makeForecast())),
   http.get(`${API_BASE_URL}/geo/search`, ({ request }) => {

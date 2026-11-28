@@ -57,8 +57,15 @@ def make_token(
     return jwt.encode(payload, key or _PRIVATE_KEY, algorithm=alg, headers={"kid": kid})
 
 
-def auth(user_id: uuid.UUID) -> dict[str, str]:
-    return {"Authorization": f"Bearer {make_token(user_id)}"}
+def auth(user_id: uuid.UUID, *, signed_in_seconds_ago: int | None = 10) -> dict[str, str]:
+    """A bearer header like Supabase's: `amr` records when the password was last entered
+    (None: no amr claim at all)."""
+    amr = (
+        None
+        if signed_in_seconds_ago is None
+        else [{"method": "password", "timestamp": int(time.time()) - signed_in_seconds_ago}]
+    )
+    return {"Authorization": f"Bearer {make_token(user_id, amr=amr)}"}
 
 
 TEST_DATABASE_URL = os.environ.get("TEST_DATABASE_URL")

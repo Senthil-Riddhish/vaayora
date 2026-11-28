@@ -26,7 +26,7 @@ export function LanguageSelector() {
             aria-pressed={selected}
             onClick={() => void i18n.changeLanguage(language)}
             className={[
-              "min-h-11 rounded-full px-3 text-button-sm transition-colors duration-150",
+              "min-h-11 rounded-full px-3 text-button-sm transition-colors duration-150 motion-reduce:transition-none",
               selected ? "bg-ink text-canvas" : "text-muted hover:text-ink",
             ].join(" ")}
           >

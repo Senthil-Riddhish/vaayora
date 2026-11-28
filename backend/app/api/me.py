@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, Response
 
 from app.api.deps import family_service
 from app.auth import User
+from app.errors import AppError
 from app.models.family import ConsentIn, Me, SettingsIn
 from app.services.family import FamilyService
 
@@ -32,8 +33,21 @@ async def put_settings(body: SettingsIn, user: User, service: Service) -> Me:
     return await service.update_settings(user.id, body)
 
 
+class ReauthRequired(AppError):
+    status_code = 403
+    code = "reauth_required"
+
+
+REAUTH_WINDOW_S = 300
+
+
 @router.delete("", status_code=204)
 async def delete_me(user: User, service: Service) -> Response:
-    """Delete every stored row for this user, then the login itself."""
+    """Delete every stored row for this user, then the login itself. Needs a fresh sign-in
+    (password entered again within the last 5 minutes). This makes deleting from a device that
+    was merely left signed in harder; it is not a hard barrier against someone who can also
+    change the password from that session (see README, Supabase settings)."""
+    if not user.recently_authenticated(REAUTH_WINDOW_S):
+        raise ReauthRequired("Please enter your password again to delete your account.")
     await service.delete_account(user.id)
     return Response(status_code=204)

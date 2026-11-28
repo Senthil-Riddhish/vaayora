@@ -6,7 +6,7 @@ import { Button } from "../components/ui/Button";
 import { TextInput } from "../components/ui/TextInput";
 import { authErrorCode, type AuthErrorCode } from "../lib/authErrors";
 import { safeReturnTo } from "../lib/returnTo";
-import { supabase } from "../lib/supabase";
+import { getSupabase } from "../lib/supabase";
 import { useDocumentTitle } from "../lib/useDocumentTitle";
 import {
   validateEmail,
@@ -57,6 +57,7 @@ export default function Login() {
       (nextEmailError ? emailRef : passwordRef).current?.focus();
       return;
     }
+    const supabase = await getSupabase();
     if (!supabase) {
       setFormError("notConfigured");
       return;
@@ -91,6 +92,7 @@ export default function Login() {
       emailRef.current?.focus();
       return;
     }
+    const supabase = await getSupabase();
     if (!supabase) {
       setFormError("notConfigured");
       return;
@@ -128,7 +130,7 @@ export default function Login() {
               aria-pressed={mode === value}
               onClick={() => switchMode(value)}
               className={[
-                "min-h-11 rounded-full text-button-sm transition-colors duration-150",
+                "min-h-11 rounded-full text-button-sm transition-colors duration-150 motion-reduce:transition-none",
                 mode === value ? "bg-ink text-canvas" : "text-muted hover:text-ink",
               ].join(" ")}
             >

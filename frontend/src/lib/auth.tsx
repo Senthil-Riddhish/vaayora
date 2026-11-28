@@ -1,7 +1,7 @@
 import type { Session } from "@supabase/supabase-js";
 import { createContext, use, useEffect, useMemo, useState, type ReactNode } from "react";
 
-import { supabase } from "./supabase";
+import { getSupabase, supabaseConfigured } from "./supabase";
 
 export type AuthStatus = "loading" | "signedIn" | "signedOut";
 
@@ -19,30 +19,39 @@ export const AuthContext = createContext<AuthState | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
-  const [status, setStatus] = useState<AuthStatus>(supabase ? "loading" : "signedOut");
+  const [status, setStatus] = useState<AuthStatus>(supabaseConfigured ? "loading" : "signedOut");
   const [isRecovery, setIsRecovery] = useState(false);
 
   useEffect(() => {
-    if (!supabase) return;
     let active = true;
+    let unsubscribe = () => {};
 
-    void supabase.auth.getSession().then(({ data }) => {
-      if (!active) return;
-      setSession(data.session);
-      setStatus(data.session ? "signedIn" : "signedOut");
-    });
-
-    const { data } = supabase.auth.onAuthStateChange((event, next) => {
-      if (!active) return;
-      setSession(next);
-      setStatus(next ? "signedIn" : "signedOut");
-      if (event === "PASSWORD_RECOVERY") setIsRecovery(true);
-      if (event === "SIGNED_OUT") setIsRecovery(false);
-    });
+    void getSupabase()
+      .then((supabase) => {
+        if (!active || !supabase) return;
+        void supabase.auth.getSession().then(({ data }) => {
+          if (!active) return;
+          setSession(data.session);
+          setStatus(data.session ? "signedIn" : "signedOut");
+        });
+        const { data } = supabase.auth.onAuthStateChange((event, next) => {
+          if (!active) return;
+          setSession(next);
+          setStatus(next ? "signedIn" : "signedOut");
+          if (event === "PASSWORD_RECOVERY") setIsRecovery(true);
+          if (event === "SIGNED_OUT") setIsRecovery(false);
+        });
+        unsubscribe = () => data.subscription.unsubscribe();
+      })
+      .catch(() => {
+        // The sign-in code failed to load (e.g. an old chunk after a deploy): show signed out
+        // rather than loading forever.
+        if (active) setStatus("signedOut");
+      });
 
     return () => {
       active = false;
-      data.subscription.unsubscribe();
+      unsubscribe();
     };
   }, []);
 
@@ -51,9 +60,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       status,
       session,
       isRecovery,
-      configured: supabase !== null,
+      configured: supabaseConfigured,
       signOut: async () => {
-        await supabase?.auth.signOut();
+        await (await getSupabase())?.auth.signOut();
       },
     }),
     [status, session, isRecovery],

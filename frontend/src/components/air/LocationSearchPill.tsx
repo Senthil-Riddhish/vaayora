@@ -217,7 +217,7 @@ export function LocationSearchPill({
                   type="button"
                   aria-pressed={day === value}
                   onClick={() => onDayChange(value)}
-                  className={`min-h-11 rounded-full px-4 text-button-sm transition-colors duration-150 ${
+                  className={`min-h-11 rounded-full px-4 text-button-sm transition-colors duration-150 motion-reduce:transition-none ${
                     day === value ? "bg-ink text-canvas" : "text-muted hover:text-ink"
                   }`}
                 >

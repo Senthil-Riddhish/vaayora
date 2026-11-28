@@ -18,7 +18,8 @@ export function TextInput({ label, hint, error, className = "", ref, ...rest }: 
   const id = useId();
   const hintId = `${id}-hint`;
   const errorId = `${id}-error`;
-  const describedBy = [hint ? hintId : null, error ? errorId : null].filter(Boolean).join(" ");
+  const showHint = Boolean(hint) && !error;
+  const describedBy = [showHint ? hintId : null, error ? errorId : null].filter(Boolean).join(" ");
 
   return (
     <div className={`flex flex-col gap-2 ${className}`}>
@@ -38,17 +39,20 @@ export function TextInput({ label, hint, error, className = "", ref, ...rest }: 
         ].join(" ")}
         {...rest}
       />
-      {hint && !error ? (
+      {showHint ? (
         <p id={hintId} className="text-body-sm text-muted">
           {hint}
         </p>
       ) : null}
-      {error ? (
-        <p id={errorId} className="flex items-start gap-1.5 text-body-sm text-error">
-          <CircleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-          <span>{error}</span>
-        </p>
-      ) : null}
+      {/* Always present, so an error is announced even when focus is already in the field. */}
+      <div aria-live="polite">
+        {error ? (
+          <p id={errorId} className="flex items-start gap-1.5 text-body-sm text-error">
+            <CircleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+            <span>{error}</span>
+          </p>
+        ) : null}
+      </div>
     </div>
   );
 }

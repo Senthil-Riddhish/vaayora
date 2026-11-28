@@ -33,7 +33,8 @@
     "saving": "Saving…",
     "back": "Back",
     "continue": "Continue",
-    "close": "Close"
+    "close": "Close",
+    "serverWaking": "Waking up the server. The first visit after a quiet spell can take up to a minute."
   },
   "footer": {
     "dataSources": "Air-quality data: Open-Meteo, OpenAQ and CPCB stations. Place names © OpenStreetMap contributors.",
@@ -197,7 +198,10 @@
     "deleteConfirmLabel": "Type DELETE to confirm",
     "deleteMismatch": "Type DELETE to confirm.",
     "deleteConfirm": "Delete everything",
-    "deleting": "Deleting…"
+    "deleting": "Deleting…",
+    "deletePasswordLabel": "Your password",
+    "deletePasswordHint": "To keep your account safe, enter your password again.",
+    "deletePasswordMissing": "Enter your password."
   },
   "notFound": {
     "pageTitle": "Page not found",
@@ -362,7 +366,9 @@
     "home_required": "Set your home area in Settings to see daily plans.",
     "already_done": "You've already marked this as done today.",
     "option_not_available": "That option no longer fits this person's travel. Refresh the page.",
-    "invalid_date": "Your device's date looks wrong. Check it and try again."
+    "invalid_date": "Your device's date looks wrong. Check it and try again.",
+    "wrong_password": "That password isn't right. Please try again.",
+    "reauth_required": "Please enter your password again to delete your account."
   },
   "setup": {
     "title": "Get advice for each person",
@@ -566,5 +572,8 @@
     "take_it_easy": "Go out during the best time, but take it easy",
     "shorten": "Even at the best time, keep it short and light",
     "avoid": "Even at the best time, avoid going out if you can"
+  },
+  "privacy": {
+    "contact": "Questions about your data:"
   }
 }

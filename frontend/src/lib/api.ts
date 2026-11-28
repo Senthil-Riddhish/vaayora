@@ -65,6 +65,8 @@ const KNOWN_CODES = [
   "already_done",
   "option_not_available",
   "invalid_date",
+  "reauth_required",
+  "wrong_password", // client-side: re-entering the password failed
 ] as const;
 export type ApiErrorCode = (typeof KNOWN_CODES)[number] | "network" | "generic";
 const KNOWN = new Set<string>(KNOWN_CODES);
@@ -138,6 +140,8 @@ function coords(lat: number, lon: number) {
 }
 
 export const api = {
+  /** Light check with no database (also wakes a sleeping free-tier server). */
+  health: (signal?: AbortSignal) => request<{ status: string }>("GET", "/health", { signal }),
   current: (lat: number, lon: number, signal?: AbortSignal) =>
     request<AqiReading>("GET", "/aqi/current", { params: coords(lat, lon), signal }),
   forecast: (lat: number, lon: number, signal?: AbortSignal) =>
