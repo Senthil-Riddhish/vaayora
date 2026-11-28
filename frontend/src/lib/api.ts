@@ -27,10 +27,18 @@ export type AgeBand = Member["age_band"];
 export type CommuteMode = Member["commute_mode"];
 export type MaskType = Member["mask_type"];
 export type Condition = Member["conditions"][number];
+export type RoutineItem = Schemas["RoutineItem"];
+export type RoutineKind = RoutineItem["kind"];
+export type Effort = NonNullable<RoutineItem["effort"]>;
+export type HomePurifier = Schemas["HomePurifier"];
 export type PlansResponse = Schemas["PlansResponse"];
 export type MemberPlan = Schemas["MemberPlan"];
 export type MemberPlanResponse = Schemas["MemberPlanResponse"];
 export type HourlyRisk = Schemas["HourlyRisk"];
+export type RoutineAdvice = Schemas["RoutineAdvice"];
+export type OutlookDay = Schemas["OutlookDay"];
+export type StoryResponse = Schemas["StoryResponse"];
+export type PlanStory = Schemas["PlanStory"];
 export type RiskLevel = NonNullable<MemberPlan["max_risk"]>;
 export type ImpactOptions = Schemas["ImpactOptions"];
 export type MemberImpact = Schemas["MemberImpact"];
@@ -212,8 +220,19 @@ export function accountApi(token: string | null) {
     giveConsent: (health: boolean) =>
       request<Me>("PUT", "/me/consent", { token, body: { health } }),
     /** Home is sent as the grid-cell centre only, like every other location. */
-    updateSettings: (settings: { language?: "en" | "hi"; home?: HomeChoice }) => {
-      const body: SettingsIn = { language: settings.language ?? null };
+    updateSettings: (settings: {
+      language?: "en" | "hi";
+      home?: HomeChoice;
+      purifier?: HomePurifier | null;
+      aiExplanations?: boolean;
+    }) => {
+      const body: SettingsIn = {
+        language: settings.language ?? null,
+        // undefined: leave it; null: remove it; a value: replace it.
+        remove_purifier: settings.purifier === null,
+      };
+      if (settings.purifier) body.purifier = settings.purifier;
+      if (settings.aiExplanations !== undefined) body.ai_explanations = settings.aiExplanations;
       if (settings.home) {
         const { lat, lon } = cellCenter(settings.home.lat, settings.home.lon);
         Object.assign(body, { lat, lon });
@@ -235,6 +254,13 @@ export function accountApi(token: string | null) {
       request<MemberPlanResponse>("GET", `/plans/${encodeURIComponent(id)}`, {
         token,
         params: { day },
+        signal,
+      }),
+    /** AI-written explanations of a member's plan (Groq only, checked, saved for the day). */
+    memberStory: (id: string, day: PlanDay, language: "en" | "hi", signal?: AbortSignal) =>
+      request<StoryResponse>("GET", `/plans/${encodeURIComponent(id)}/story`, {
+        token,
+        params: { day, language },
         signal,
       }),
     impactOptions: (localDate: string, signal?: AbortSignal) =>

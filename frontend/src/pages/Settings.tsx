@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { useId, useRef, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
@@ -12,11 +13,12 @@ import { PageContainer } from "../components/ui/PageContainer";
 import { PageSkeleton } from "../components/ui/PageSkeleton";
 import { PrivacyContact } from "../components/ui/PrivacyContact";
 import { SignInPrompt } from "../components/ui/SignInPrompt";
+import { Switch } from "../components/ui/Switch";
 import { TextInput } from "../components/ui/TextInput";
 import { ApiError, type Me } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { useDeleteAccount, useGiveConsent, useMe, useUpdateSettings } from "../lib/family";
-import { formatLongDate } from "../lib/format";
+import { formatLongDate, formatNumber } from "../lib/format";
 import { DEFAULT_LOCATION, homeChoice, storedLabel, type LocationChoice } from "../lib/location";
 import { useDocumentTitle } from "../lib/useDocumentTitle";
 import { usePlaceName } from "../lib/usePlaceName";
@@ -100,7 +102,9 @@ function SignedInSettings() {
       {consented ? (
         <>
           <HomeSection me={me.data} />
+          <PurifierSection me={me.data} />
           <PrivacySection me={me.data} />
+          <AiSection me={me.data} />
         </>
       ) : (
         <div className="py-8">
@@ -266,6 +270,156 @@ function PrivacySection({ me }: { me: Me }) {
           </Button>
         </ActionRow>
       </Dialog>
+    </Section>
+  );
+}
+
+/** Parse a typed number (Devanagari digits allowed); NaN when it isn't one. */
+function typedNumber(value: string): number {
+  const text = value.trim().replace(/[०-९]/g, (d) => String(d.charCodeAt(0) - 0x966));
+  return text === "" ? Number.NaN : Number(text);
+}
+
+function PurifierSection({ me }: { me: Me }) {
+  const { t } = useTranslation();
+  const update = useUpdateSettings();
+  const [cadr, setCadr] = useState(me.purifier ? String(me.purifier.cadr_m3h) : "");
+  const [room, setRoom] = useState(me.purifier ? String(me.purifier.room_m2) : "");
+  const [touched, setTouched] = useState(false);
+  const [message, setMessage] = useState("");
+  const cadrRef = useRef<HTMLInputElement>(null);
+  const roomRef = useRef<HTMLInputElement>(null);
+  const cadrValue = typedNumber(cadr);
+  const roomValue = typedNumber(room);
+  const cadrOk = cadrValue >= 10 && cadrValue <= 3000;
+  const roomOk = roomValue >= 3 && roomValue <= 200;
+
+  const save = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setTouched(true);
+    if (!cadrOk) return cadrRef.current?.focus();
+    if (!roomOk) return roomRef.current?.focus();
+    update.mutate(
+      { purifier: { cadr_m3h: cadrValue, room_m2: roomValue } },
+      { onSuccess: () => setMessage(t("settings.purifierSaved")) },
+    );
+  };
+  const remove = () =>
+    update.mutate(
+      { purifier: null },
+      {
+        onSuccess: () => {
+          setCadr("");
+          setRoom("");
+          setTouched(false);
+          setMessage(t("settings.purifierRemoved"));
+        },
+      },
+    );
+
+  return (
+    <Section id="settings-purifier" title={t("settings.purifierTitle")}>
+      <p className="mt-1 text-body-sm text-muted">{t("settings.purifierBody")}</p>
+      {me.purifier ? (
+        <p className="mt-4 text-body-md text-ink">
+          {t("settings.purifierCurrent", {
+            cadr: formatNumber(me.purifier.cadr_m3h),
+            room: formatNumber(me.purifier.room_m2, 1),
+          })}
+        </p>
+      ) : null}
+      <form noValidate onSubmit={save} className="mt-4 flex flex-col gap-4">
+        <div className="grid grid-cols-1 gap-4 tablet:grid-cols-2">
+          <TextInput
+            ref={cadrRef}
+            label={t("settings.purifierCadr")}
+            value={cadr}
+            inputMode="decimal"
+            error={touched && !cadrOk ? t("settings.purifierCadrInvalid") : null}
+            onChange={(event) => {
+              setCadr(event.target.value);
+              setMessage("");
+            }}
+          />
+          <TextInput
+            ref={roomRef}
+            label={t("settings.purifierRoom")}
+            value={room}
+            inputMode="decimal"
+            error={touched && !roomOk ? t("settings.purifierRoomInvalid") : null}
+            onChange={(event) => {
+              setRoom(event.target.value);
+              setMessage("");
+            }}
+          />
+        </div>
+        <div className="flex flex-wrap gap-3">
+          <Button
+            type="submit"
+            variant="secondary"
+            size="sm"
+            loading={update.isPending}
+            loadingLabel={t("common.saving")}
+          >
+            {t("settings.purifierSave")}
+          </Button>
+          {me.purifier ? (
+            <Button variant="secondary" size="sm" onClick={remove}>
+              {t("settings.purifierRemove")}
+            </Button>
+          ) : null}
+        </div>
+      </form>
+      <p role="status" className="mt-2 text-body-sm text-muted">
+        {message}
+      </p>
+      {update.isError ? (
+        <p role="alert" className="mt-2 text-body-sm text-error">
+          {errorText(update.error, t)}
+        </p>
+      ) : null}
+    </Section>
+  );
+}
+
+function AiSection({ me }: { me: Me }) {
+  const { t } = useTranslation();
+  const bodyId = useId();
+  const update = useUpdateSettings();
+  const queryClient = useQueryClient();
+  const [message, setMessage] = useState("");
+  return (
+    <Section id="settings-ai" title={t("settings.aiTitle")}>
+      <p id={bodyId} className="mt-1 text-body-sm text-body">
+        {t("settings.aiBody")}
+      </p>
+      <div className="mt-4">
+        <Switch
+          label={t("settings.aiToggle")}
+          checked={me.ai_explanations}
+          busy={update.isPending}
+          describedBy={bodyId}
+          onChange={(on) =>
+            update.mutate(
+              { aiExplanations: on },
+              {
+                onSuccess: () => {
+                  queryClient.removeQueries({ queryKey: ["plan-story"] });
+                  setMessage(on ? t("settings.aiOnSaved") : t("settings.aiOffSaved"));
+                },
+              },
+            )
+          }
+        />
+      </div>
+      <p role="status" className="mt-2 text-body-sm text-muted">
+        {message}
+      </p>
+      {update.isError ? (
+        <p role="alert" className="mt-2 text-body-sm text-error">
+          {errorText(update.error, t)}
+        </p>
+      ) : null}
     </Section>
   );
 }

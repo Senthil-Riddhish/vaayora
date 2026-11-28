@@ -8,7 +8,7 @@ from types import MappingProxyType
 from typing import Final, Literal
 
 AgeBand = Literal["0_5", "6_12", "13_17", "18_59", "60_plus"]
-Activity = Literal["light", "moderate"]
+Activity = Literal["light", "moderate", "high"]
 MaskType = Literal["none", "cloth", "surgical", "n95"]
 Mode = Literal["walk", "cycle", "bus", "metro", "car", "two_wheeler", "none"]
 
@@ -20,16 +20,22 @@ Mode = Literal["walk", "cycle", "bus", "metro", "car", "two_wheeler", "none"]
 #   0_5 → 3 to <6 y · 6_12 → 6 to <11 y · 13_17 → 11 to <16 y · 18_59 → 31 to <41 y ·
 #   60_plus → 61 to <71 y.
 # "light" ≈ standing, slow walking, riding in a vehicle; "moderate" ≈ brisk walking, cycling,
-# play.
+# play; "high" ≈ running, sport, hard exercise (the routine's "hard" effort).
 BREATHING_M3H: Final = MappingProxyType(
     {
-        "0_5": {"light": 0.66, "moderate": 1.26},  # 1.1E-2, 2.1E-2 m³/min
-        "6_12": {"light": 0.66, "moderate": 1.32},  # 1.1E-2, 2.2E-2
-        "13_17": {"light": 0.78, "moderate": 1.50},  # 1.3E-2, 2.5E-2
-        "18_59": {"light": 0.72, "moderate": 1.62},  # 1.2E-2, 2.7E-2
-        "60_plus": {"light": 0.72, "moderate": 1.56},  # 1.2E-2, 2.6E-2
+        "0_5": {"light": 0.66, "moderate": 1.26, "high": 2.22},  # 1.1E-2, 2.1E-2, 3.7E-2 m³/min
+        "6_12": {"light": 0.66, "moderate": 1.32, "high": 2.52},  # 1.1E-2, 2.2E-2, 4.2E-2
+        "13_17": {"light": 0.78, "moderate": 1.50, "high": 2.94},  # 1.3E-2, 2.5E-2, 4.9E-2
+        "18_59": {"light": 0.72, "moderate": 1.62, "high": 2.94},  # 1.2E-2, 2.7E-2, 4.9E-2
+        "60_plus": {"light": 0.72, "moderate": 1.56, "high": 2.82},  # 1.2E-2, 2.6E-2, 4.7E-2
     }
 )
+# A routine item's effort → the handbook's activity level (no extra multiplier on top).
+EFFORT_ACTIVITY: Final[dict[str, Activity]] = {
+    "light": "light",
+    "moderate": "moderate",
+    "hard": "high",
+}
 
 # Activity while travelling: active modes breathe harder.
 COMMUTE_ACTIVITY: Final[dict[Mode, Activity]] = {

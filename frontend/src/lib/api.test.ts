@@ -71,7 +71,13 @@ describe("account api", () => {
       home: { label: "Delhi", lat: 28.613912, lon: 77.20901 },
     });
     expect(auth).toBe("Bearer tok-123");
-    expect(body).toEqual({ language: null, home_label: "Delhi", lat: 28.65, lon: 77.25 });
+    expect(body).toEqual({
+      language: null,
+      remove_purifier: false,
+      home_label: "Delhi",
+      lat: 28.65,
+      lon: 77.25,
+    });
   });
 
   it("maps family error codes and handles empty 204 responses", async () => {
@@ -90,6 +96,9 @@ describe("account api", () => {
         commute_minutes: 0,
         outdoor_minutes: 0,
         mask_type: "none",
+        sleeps_in_purifier_room: false,
+        reliever_inhaler: false,
+        breathless_easily: false,
       }),
       "health_consent_required",
     );

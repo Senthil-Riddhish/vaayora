@@ -14,6 +14,8 @@ import type {
   Member,
   MemberPlan,
   PlansResponse,
+  RoutineAdvice,
+  StoryResponse,
 } from "../src/lib/api";
 import { makeForecast, makeReading, PLACES } from "../src/test/airFixtures";
 
@@ -24,7 +26,7 @@ export const ANON_KEY = "sb_publishable_e2e_test_key_0000000000";
 const USER_ID = "11111111-1111-4111-8111-111111111111";
 const EMAIL = "asha@example.com";
 const PASSWORD = "correct-horse";
-const CONSENT_VERSION = "2026-11-28";
+const CONSENT_VERSION = "2026-11-28.2";
 
 export interface Options {
   /** Start signed in (session already stored in the browser). */
@@ -35,7 +37,14 @@ export interface Options {
   apiDown?: boolean;
   /** The health check answers only after this many ms (Render waking up). */
   healthDelayMs?: number;
+  /** The AI that writes plan explanations is busy (the page keeps its own text). */
+  aiDown?: boolean;
 }
+
+export const STORY = {
+  en: "A smoggy morning for Dad, so keep the walk for the cleaner time later.",
+  hi: "आज सुबह Dad के लिए हवा धुएँ वाली है, इसलिए सैर बाद में साफ़ समय पर करें।",
+};
 
 function session() {
   const now = Math.floor(Date.now() / 1000);
@@ -67,14 +76,44 @@ function member(id: string, overrides: Partial<Member>): Member {
     outdoor_minutes: 45,
     mask_type: "surgical",
     conditions: ["asthma"],
+    routine: [{ kind: "walk", start_hour: 6, minutes: 60, effort: "moderate" }],
+    sleeps_in_purifier_room: false,
+    reliever_inhaler: true,
+    breathless_easily: false,
     created_at: "2026-11-01T05:00:00Z",
     ...overrides,
   };
 }
 
+function routineAdvice(m: Member, hours: { time: string }[]): RoutineAdvice[] {
+  const best = makeForecast().days[0]?.best_window ?? null;
+  return (m.routine ?? []).map((item, i) => {
+    const start = hours[i * 3]?.time ?? hours[0]?.time ?? "2026-11-27T00:30:00Z";
+    const end = new Date(Date.parse(start) + item.minutes * 60_000).toISOString();
+    const movable = item.kind === "walk" || item.kind === "play" || item.kind === "exercise";
+    return {
+      kind: item.kind,
+      start,
+      end,
+      minutes: item.minutes,
+      effort: item.effort ?? "moderate",
+      risk: "very_high",
+      action: movable && best ? "move" : movable ? "shorten" : "fixed",
+      move_to:
+        movable && best
+          ? { ...best, end: new Date(Date.parse(best.start) + item.minutes * 60_000).toISOString() }
+          : null,
+      move_to_risk: movable && best ? "high" : null,
+      keep_short: movable && Boolean(best),
+      travel_mask: movable ? null : m.age_band === "0_5" ? "not_for_age" : "n95_advised",
+    };
+  });
+}
+
 function plan(m: Member, withHourly: boolean): MemberPlan {
   const forecast = makeForecast();
   const day = forecast.days[0];
+  const hourly = forecast.hours.slice(0, 18);
   return {
     member_id: m.id,
     nickname: m.nickname,
@@ -94,8 +133,20 @@ function plan(m: Member, withHourly: boolean): MemberPlan {
     indoor: ["windows_closed_peak", "avoid_indoor_smoke", "run_purifier"],
     low_emission_tip: m.commute_mode === "car" ? "to_metro" : null,
     exposure: { usual_ug: 300, planned_ug: 120, avoided_ug: 180, avoided_pct: 60 },
+    routine: routineAdvice(m, hourly),
+    inhaler_reminder: m.reliever_inhaler ?? false,
+    purifier: null,
+    outlook: withHourly
+      ? forecast.days.map((d, i) => ({
+          date: d.date,
+          max_risk: "very_high" as const,
+          max_category: d.max_category,
+          best_window: i < 3 ? d.best_window : null,
+          less_certain: i >= 3,
+        }))
+      : [],
     hourly: withHourly
-      ? forecast.hours.slice(0, 18).map((h) => ({
+      ? hourly.map((h) => ({
           time: h.time,
           aqi: h.aqi,
           category: h.category,
@@ -120,6 +171,9 @@ export async function installFakeBackend(page: Page, options: Options = {}) {
     chat: [] as ChatHistoryMessage[],
     deleted: false,
     nextId: 2,
+    aiExplanations: true,
+    purifier: null as NonNullable<Me["purifier"]> | null,
+    storyLanguages: [] as string[],
   };
 
   if (state.signedIn) {
@@ -143,6 +197,8 @@ export async function installFakeBackend(page: Page, options: Options = {}) {
         }
       : null,
     member_count: state.members.length,
+    purifier: state.purifier,
+    ai_explanations: state.aiExplanations,
     onboarding_complete: Boolean(state.consent && state.home && state.members.length),
     consent_version: CONSENT_VERSION,
   });
@@ -296,7 +352,17 @@ export async function installFakeBackend(page: Page, options: Options = {}) {
       return json(route, me());
     }
     if (path === "/me/settings") {
-      const body = request.postDataJSON() as { home_label?: string; lat?: number; lon?: number };
+      const body = request.postDataJSON() as {
+        home_label?: string;
+        lat?: number;
+        lon?: number;
+        purifier?: NonNullable<Me["purifier"]> | null;
+        remove_purifier?: boolean;
+        ai_explanations?: boolean | null;
+      };
+      if (body.purifier) state.purifier = body.purifier;
+      else if (body.remove_purifier) state.purifier = null;
+      if (typeof body.ai_explanations === "boolean") state.aiExplanations = body.ai_explanations;
       if (body.lat !== undefined && body.lon !== undefined) {
         state.home = {
           label: body.home_label ?? null,
@@ -333,6 +399,22 @@ export async function installFakeBackend(page: Page, options: Options = {}) {
         fetched_at: forecast.fetched_at,
         is_stale: false,
         members: state.members.map((m) => plan(m, false)),
+      };
+      return json(route, response);
+    }
+    if (path.startsWith("/plans/") && path.endsWith("/story")) {
+      const language = url.searchParams.get("language") === "hi" ? "hi" : "en";
+      state.storyLanguages.push(language);
+      const response: StoryResponse = {
+        day: "today",
+        date: makeForecast().days[0]?.date ?? "2026-11-27",
+        language,
+        source: !state.aiExplanations ? "off" : options.aiDown ? "unavailable" : "ai",
+        story:
+          state.aiExplanations && !options.aiDown
+            ? { brief: STORY[language], routine: [], why: {}, next_days: null }
+            : { routine: [], why: {} },
+        disclaimer: true,
       };
       return json(route, response);
     }

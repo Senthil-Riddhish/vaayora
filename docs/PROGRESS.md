@@ -5,10 +5,9 @@ Phase details and exit criteria: `docs/WORKFLOW.md` §3.
 
 ## Status
 
-- **Current phase:** P6 Hardening built on `feat/p6-hardening` (all checks green, reviews
-  done); next: P7 personalised plans (IMPLEMENTATION_PLAN §11f, awaiting PROCEED)
+- **Current phase:** P7 personalised plans on `feat/p7-personalised-plans` (P6 merged, PR #8)
 - **Side task done:** GPS place name ("Near <town>"), PR #5 merged
-- **Next task:** finish P6: apply review fixes, your Hindi review, your app check → OK → PR
+- **Next task:** P7 reviews + fixes → migration 0006 on Supabase (you) → your app check → OK → PR
 
 ## Phases
 
@@ -176,7 +175,29 @@ Phase details and exit criteria: `docs/WORKFLOW.md` §3.
         ages, sensitive groups, hourly estimates); P7 plan corrected (EPA activity levels, fixed vs
         movable routine items, 120 h forecast, inhaler wording, story cache key)
   - [x] Tests: backend 481 (98 %), frontend 191, e2e 20
-  - [ ] Hindi review (review page) · your check → OK → commit + PR
+  - [x] Your check → OK → commit + PR #8, merged (Hindi review edits follow in a small PR)
+- [ ] **P7 Personalised plans** (IMPLEMENTATION_PLAN §11f), branch `feat/p7-personalised-plans`
+  - [x] Usual day per person (up to 6 parts: kind, whole start hour, length, effort), bedroom
+        purifier flag; two optional health answers (reliever inhaler, breathless easily),
+        encrypted with the conditions; family purifier (CADR, room) and AI on/off in Settings
+  - [x] Migration `0006_personal_plans` (routine, purifier, ai_explanations, plan_stories)
+  - [x] Rules: compute/routine.py (movable vs fixed items, cleanest slot in 07-19, hard effort
+        indoors on high days), EPA high-intensity breathing rates, routine-based exposure,
+        inhaler reminder, sensitivity step for the two answers, bedroom purifier time,
+        5-day outlook (days 4-5 category only)
+  - [x] AI explanations: `GET /plans/{id}/story`, Groq only, anonymised facts without raw AQI
+        numbers, field-by-field checks, saved encrypted per day/language, regenerated only when
+        the advice changes; off / unavailable fall back to the plan's own text
+  - [x] Plan page redesign: summary, member switcher, day timeline + routine list, action cards
+        with Why?, exposure bars, outlook strip; en + hi
+  - [x] Reviews (security, a11y, domain, tests): no blocker left. Fixed: mask advice on travel
+        parts (none under 6), keep-short moves, outlook after the plan's day, purifier on bad
+        nights, wider AI wording checks (no inhaler, breathing words, "safe"), keyed story key,
+        save only if nothing changed, health edits remove stories, daily AI cap + chat reserve,
+        purge on every request; timeline contrast, risk key, AI labels, no layout jump, routine
+        editor grouping and focus, switch target, edit-form deep link, Hindi grammar
+  - [x] Tests: backend 560 (97 %), frontend 206, e2e 26
+  - [ ] Migration 0006 on Supabase (you) · your check → OK → PR
   - [ ] **You, Supabase dashboard:** Auth → turn on "Secure password change" and "Secure email change"
 - [ ] **8. RAG** — WHO / CPCB / GRAP / mask & purifier guides
 - [ ] **9. Check-ins** (optional) — symptoms, trends
@@ -184,6 +205,9 @@ Phase details and exit criteria: `docs/WORKFLOW.md` §3.
 
 ## Open items
 
+- **P10:** the daily job also purges `plan_stories` older than 48 h and `story_usage` older
+  than 7 days. Left from the P7 reviews: a few Hindi wording polish items, a link straight to
+  the AI switch in Settings.
 - **P10:** the daily GitHub job must also call the chat clean-up (delete chat_messages older
   than 48 h) so it runs even when nobody uses chat. Consider per-purpose keys (HKDF from
   HEALTH_DATA_ENCRYPTION_KEY for "health" / "chat") to rotate them separately.

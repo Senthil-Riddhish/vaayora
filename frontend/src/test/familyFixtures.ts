@@ -8,7 +8,7 @@ import { API_BASE_URL, type Me, type Member, type MemberIn, type MemberPatch } f
  */
 const USER_ID = "11111111-1111-4111-8111-111111111111";
 /** Same as the backend's CONSENT_VERSION. */
-export const CONSENT_VERSION = "2026-11-28";
+export const CONSENT_VERSION = "2026-11-28.2";
 const TOKEN = "test-access-token";
 
 export function makeMember(overrides: Partial<Member> = {}): Member {
@@ -21,6 +21,10 @@ export function makeMember(overrides: Partial<Member> = {}): Member {
     outdoor_minutes: 45,
     mask_type: "n95",
     conditions: ["asthma"],
+    routine: [],
+    sleeps_in_purifier_room: false,
+    reliever_inhaler: false,
+    breathless_easily: false,
     created_at: "2026-11-27T05:00:00Z",
     ...overrides,
   };
@@ -30,6 +34,8 @@ interface Store {
   consent: { health: boolean; current: boolean } | null;
   home: Me["home"];
   language: "en" | "hi";
+  purifier: NonNullable<Me["purifier"]> | null;
+  aiExplanations: boolean;
   members: Member[];
   requests: { method: string; path: string; body: unknown }[];
   /** Force the next matching call to fail with this error code and status. */
@@ -41,6 +47,8 @@ function initial(): Store {
     consent: { health: true, current: true },
     home: { label: "New Delhi", grid_cell: "286_772", lat: 28.65, lon: 77.25 },
     language: "en",
+    purifier: null,
+    aiExplanations: true,
     members: [makeMember()],
     requests: [],
     failNext: null,
@@ -74,6 +82,8 @@ function me(): Me {
         }
       : null,
     member_count: familyStore.members.length,
+    purifier: familyStore.purifier,
+    ai_explanations: familyStore.aiExplanations,
     onboarding_complete: Boolean(c?.current && familyStore.home && familyStore.members.length),
     consent_version: CONSENT_VERSION,
   };
@@ -107,7 +117,14 @@ export const familyHandlers = [
     if (r instanceof Response) return r;
     const { health } = r as { health: boolean };
     familyStore.consent = { health, current: true };
-    if (!health) familyStore.members = familyStore.members.map((m) => ({ ...m, conditions: [] }));
+    if (!health) {
+      familyStore.members = familyStore.members.map((m) => ({
+        ...m,
+        conditions: [],
+        reliever_inhaler: false,
+        breathless_easily: false,
+      }));
+    }
     return HttpResponse.json(me());
   }),
   http.put(`${API_BASE_URL}/me/settings`, async ({ request }) => {
@@ -119,8 +136,15 @@ export const familyHandlers = [
       home_label?: string;
       lat?: number;
       lon?: number;
+      purifier?: NonNullable<Me["purifier"]> | null;
+      remove_purifier?: boolean;
+      ai_explanations?: boolean | null;
     };
     if (body.language) familyStore.language = body.language;
+    if (body.purifier) familyStore.purifier = body.purifier;
+    else if (body.remove_purifier) familyStore.purifier = null;
+    if (typeof body.ai_explanations === "boolean")
+      familyStore.aiExplanations = body.ai_explanations;
     if (body.lat !== undefined && body.lon !== undefined) {
       const label = body.home_label ?? null;
       familyStore.home = { label, grid_cell: "x", lat: body.lat, lon: body.lon };

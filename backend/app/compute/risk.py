@@ -9,8 +9,9 @@ CPCB National AQI health impacts by category:
 
 Sensitivity groups (from the statements above; no diagnosis, only the profile the family gave):
   higher  — children under 13, adults 60+, asthma, COPD, heart disease, pregnancy
-  raised  — teenagers 13-17, nose/eye allergies
+  raised  — teenagers 13-17, nose/eye allergies, a reliever inhaler with nothing else recorded
   typical — everyone else
+"Gets breathless easily on bad days" moves a person one group stricter (capped at higher).
 """
 
 from collections.abc import Iterable, Sequence
@@ -53,13 +54,31 @@ RISK_TABLE: dict[Sensitivity, dict[Category, RiskLevel]] = {
 }
 
 
-def sensitivity(age_band: str, conditions: Sequence[str]) -> Sensitivity:
-    """Conditions count only when the family chose to share them (health consent)."""
+SENSITIVITY_ORDER: tuple[Sensitivity, ...] = ("typical", "raised", "higher")
+
+
+def sensitivity(
+    age_band: str,
+    conditions: Sequence[str],
+    *,
+    reliever_inhaler: bool = False,
+    breathless_easily: bool = False,
+) -> Sensitivity:
+    """Conditions and the two yes/no answers count only when the family chose to share them
+    (health consent). A reliever inhaler means at least "raised" (no diagnosis implied);
+    "gets breathless easily on bad days" moves one step stricter, capped at "higher"."""
     if age_band in HIGHER_AGE_BANDS or HIGHER_CONDITIONS.intersection(conditions):
-        return "higher"
-    if age_band in RAISED_AGE_BANDS or RAISED_CONDITIONS.intersection(conditions):
-        return "raised"
-    return "typical"
+        group: Sensitivity = "higher"
+    elif age_band in RAISED_AGE_BANDS or RAISED_CONDITIONS.intersection(conditions):
+        group = "raised"
+    else:
+        group = "typical"
+    if reliever_inhaler and group == "typical":
+        group = "raised"
+    if breathless_easily:
+        index = min(SENSITIVITY_ORDER.index(group) + 1, len(SENSITIVITY_ORDER) - 1)
+        group = SENSITIVITY_ORDER[index]
+    return group
 
 
 def risk_level(category: Category | None, group: Sensitivity) -> RiskLevel | None:

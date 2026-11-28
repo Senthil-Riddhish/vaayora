@@ -18,6 +18,7 @@ from app.db.cache import Cache, MemoryCache, PostgresCache
 from app.db.chat import ChatRepo
 from app.db.family import FamilyRepo
 from app.db.pool import create_pool
+from app.db.stories import StoryRepo
 from app.errors import register_error_handlers
 from app.llm import config as llm_config
 from app.llm.gateway import Gateway
@@ -30,6 +31,7 @@ from app.services.air import AirService
 from app.services.chat_history import ChatHistoryService
 from app.services.family import FamilyService
 from app.services.plans import PlanService
+from app.services.stories import StoryService
 
 logger = logging.getLogger(__name__)
 
@@ -70,10 +72,17 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             name: secret.get_secret_value() if (secret := getattr(settings, name)) else None
             for name in llm_config.KEY_SETTINGS
         }
+        gateway = Gateway(llm, keys, client, QuotaTracker(llm, pool))
         app.state.chat_service = ChatService(
             air=app.state.air_service,
             family=app.state.family_service,
-            gateway=Gateway(llm, keys, client, QuotaTracker(llm, pool)),
+            gateway=gateway,
+        )
+        app.state.story_service = StoryService(
+            plans=app.state.plan_service,
+            gateway=gateway,
+            repo=StoryRepo(pool),
+            cipher=cipher,
         )
         app.state.chat_history = ChatHistoryService(
             repo=ChatRepo(pool), cipher=cipher, family=app.state.family_service
@@ -81,6 +90,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         if pool is not None:
             try:
                 await app.state.chat_history.purge_expired()  # chats nobody came back for
+                await app.state.story_service.purge_expired()  # plan stories, same rule
             except Exception as exc:  # start-up must never fail on a clean-up
                 logger.warning("chat clean-up at start-up skipped: %s", type(exc).__name__)
         try:
@@ -111,6 +121,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         "chat_guest": RateLimiter(limit=10, window_s=3600),  # per IP
         "chat_user": RateLimiter(limit=30, window_s=3600),  # per signed-in user
         "me": RateLimiter(limit=120, window_s=60),  # per signed-in user
+        "story": RateLimiter(limit=120, window_s=3600),  # per user; AI calls capped per day
         "auth": RateLimiter(limit=240, window_s=60),  # per IP, before token checks
     }
 

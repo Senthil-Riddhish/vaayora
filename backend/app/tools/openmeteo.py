@@ -93,12 +93,13 @@ def parse(air_body: Any, weather_body: Any) -> OpenMeteoData:
 async def fetch(
     client: httpx.AsyncClient, lat: float, lon: float, *, retry: RetryPolicy = DEFAULT_RETRY
 ) -> OpenMeteoData:
-    """Past 24 h + 4 forecast days, so every forecast hour has a full 24-h CPCB window."""
+    """Past 24 h + 6 forecast days (today and 5 more, for the plans' 5-day outlook), so
+    every forecast hour has a full 24-h CPCB window."""
     common: dict[str, str | int | float] = {
         "latitude": lat,
         "longitude": lon,
         "past_days": 1,
-        "forecast_days": 4,
+        "forecast_days": 6,
         "timezone": "auto",
     }
     air_body, weather_body = await asyncio.gather(

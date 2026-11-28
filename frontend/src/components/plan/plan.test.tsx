@@ -78,6 +78,7 @@ describe("Member plan page", () => {
     expect(
       await screen.findByRole("heading", { level: 1, name: "Dad's plan" }),
     ).toBeInTheDocument();
+    await screen.findByRole("region", { name: /^(Their day|उनका दिन)$/ }, { timeout: 4000 });
     const todo = screen.getByRole("region", { name: "What to do" });
     expect(
       within(todo).getByText("Cloth and surgical masks block little of the fine smoke."),
@@ -101,6 +102,7 @@ describe("Member plan page", () => {
     const user = userEvent.setup();
     renderApp(`/family/${DAD_ID}/plan`, signedIn());
     await screen.findByRole("heading", { level: 1, name: "Dad's plan" });
+    await screen.findByRole("region", { name: /^(Their day|उनका दिन)$/ }, { timeout: 4000 });
     await user.click(screen.getByRole("button", { name: "Table" }));
     const table = screen.getByRole("table", { name: "Dad's risk for each hour" });
     expect(within(table).getAllByRole("row")).toHaveLength(19); // header + 18 hours
@@ -111,6 +113,7 @@ describe("Member plan page", () => {
     const user = userEvent.setup();
     renderApp(`/family/${DAD_ID}/plan`, signedIn());
     await screen.findByRole("heading", { level: 1, name: "Dad's plan" });
+    await screen.findByRole("region", { name: /^(Their day|उनका दिन)$/ }, { timeout: 4000 });
     await user.click(screen.getByRole("button", { name: "Tomorrow" }));
     expect(await screen.findByText(/^Highest risk tomorrow: Very high risk\./)).toBeInTheDocument();
     // The page keeps its heading while the other day loads.
@@ -143,6 +146,7 @@ describe("Member plan page", () => {
     expect(
       await screen.findByRole("heading", { level: 1, name: "Dad की योजना" }),
     ).toBeInTheDocument();
+    await screen.findByRole("region", { name: /^(Their day|उनका दिन)$/ }, { timeout: 4000 });
     expect(screen.getByText(/डॉक्टरी सलाह नहीं/)).toBeInTheDocument();
     await i18n.changeLanguage("en");
   });

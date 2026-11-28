@@ -41,6 +41,27 @@ export function useMemberPlan(memberId: string, day: PlanDay) {
   });
 }
 
+/**
+ * AI-written explanations for the full plan page. Asked only once the plan itself has loaded
+ * (never for the Dashboard); failures simply leave the plan's own text in place.
+ */
+export function useMemberStory(
+  memberId: string,
+  day: PlanDay,
+  language: "en" | "hi",
+  enabled: boolean,
+) {
+  const account = useAccountApi();
+  const user = useUser();
+  return useQuery({
+    queryKey: ["plan-story", user.userId, memberId, day, language],
+    queryFn: ({ signal }) => account.memberStory(memberId, day, language, signal),
+    enabled: user.enabled && enabled,
+    staleTime: FRESH_FOR,
+    retry: false,
+  });
+}
+
 export function useImpactOptions() {
   const account = useAccountApi();
   const user = useUser();

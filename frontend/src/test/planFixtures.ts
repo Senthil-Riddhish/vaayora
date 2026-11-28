@@ -6,8 +6,10 @@ import {
   type ImpactOptions,
   type Member,
   type MemberPlan,
+  type PlanStory,
   type PlansResponse,
   type PurifierResult,
+  type StoryResponse,
 } from "../lib/api";
 import { error, familyStore, guard } from "./familyFixtures";
 
@@ -48,6 +50,10 @@ export function makePlan(member: Member, overrides: Partial<MemberPlan> = {}): M
     indoor: ["windows_closed_peak", "avoid_indoor_smoke", "run_purifier", "air_out_in_best_window"],
     low_emission_tip: "to_metro",
     exposure: { usual_ug: 300, planned_ug: 120, avoided_ug: 180, avoided_pct: 60 },
+    routine: [],
+    inhaler_reminder: false,
+    purifier: null,
+    outlook: [],
     hourly: [],
     disclaimer: true,
     ...overrides,
@@ -66,12 +72,25 @@ function hourlyRisk() {
 interface PlanStore {
   overrides: Partial<MemberPlan>;
   done: { memberId: string; option: ImpactOptionCode; kg: number }[];
+  /** What GET /plans/:id/story answers (default: the AI was unavailable). */
+  story: { source: StoryResponse["source"]; story?: PlanStory };
+  storyRequests: string[];
 }
 
-export const planStore: PlanStore = { overrides: {}, done: [] };
+export const planStore: PlanStore = {
+  overrides: {},
+  done: [],
+  story: { source: "unavailable" },
+  storyRequests: [],
+};
 
 export function resetPlanStore() {
-  Object.assign(planStore, { overrides: {}, done: [] });
+  Object.assign(planStore, {
+    overrides: {},
+    done: [],
+    story: { source: "unavailable" },
+    storyRequests: [],
+  });
 }
 
 function plansResponse(day: "today" | "tomorrow"): PlansResponse {
@@ -115,6 +134,23 @@ export const planHandlers = [
     if (!familyStore.home) return error("home_required", 409);
     const day = new URL(request.url).searchParams.get("day") === "tomorrow" ? "tomorrow" : "today";
     return HttpResponse.json(plansResponse(day));
+  }),
+  http.get(`${API_BASE_URL}/plans/:id/story`, async ({ request, params }) => {
+    const r = await guard(request, `/plans/${String(params.id)}/story`);
+    if (r instanceof Response) return r;
+    const member = familyStore.members.find((m) => m.id === params.id);
+    if (!member) return error("member_not_found", 404);
+    const url = new URL(request.url);
+    planStore.storyRequests.push(url.search);
+    const body: StoryResponse = {
+      day: url.searchParams.get("day") === "tomorrow" ? "tomorrow" : "today",
+      date: "2026-11-28",
+      language: url.searchParams.get("language") === "hi" ? "hi" : "en",
+      source: familyStore.aiExplanations ? planStore.story.source : "off",
+      story: planStore.story.story ?? { routine: [], why: {} },
+      disclaimer: true,
+    };
+    return HttpResponse.json(body);
   }),
   http.get(`${API_BASE_URL}/plans/:id`, async ({ request, params }) => {
     const r = await guard(request, `/plans/${String(params.id)}`);

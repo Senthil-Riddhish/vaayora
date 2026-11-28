@@ -24,6 +24,13 @@ vi.mock("../../lib/supabase", () => ({
   supabaseConfigured: true,
 }));
 
+/** The i-th element, or a clear failure (instead of a non-null assertion). */
+function nth<T>(list: T[], i: number): T {
+  const item = list[i];
+  if (item === undefined) throw new Error(`no item ${i}`);
+  return item;
+}
+
 const signedIn = () => authState("signedIn");
 const lastRequest = (method: string, path: string) =>
   [...familyStore.requests].reverse().find((r) => r.method === method && r.path === path);
@@ -72,7 +79,11 @@ describe("Family page", () => {
       commute_minutes: 0,
       outdoor_minutes: 30,
       mask_type: "none",
+      routine: [],
+      sleeps_in_purifier_room: false,
       conditions: ["allergies"],
+      reliever_inhaler: false,
+      breathless_easily: false,
     });
     expect(screen.getByRole("status")).toHaveTextContent("Anu was added.");
     expect(screen.queryByRole("dialog")).toBeNull();
@@ -181,6 +192,7 @@ describe("Onboarding", () => {
     // Only the ~11 km grid-cell centre is sent, never the exact default coordinates.
     expect(lastRequest("PUT", "/me/settings")?.body).toEqual({
       language: null,
+      remove_purifier: false,
       home_label: "New Delhi",
       lat: 28.65,
       lon: 77.25,
@@ -251,7 +263,7 @@ describe("Settings (signed in)", () => {
     );
     expect(await screen.findByText("Health details turned off and deleted.")).toBeInTheDocument();
     expect(lastRequest("PUT", "/me/consent")?.body).toEqual({ health: false });
-    expect(screen.getByRole("switch")).not.toBeChecked();
+    expect(screen.getByRole("switch", { name: /health conditions/ })).not.toBeChecked();
   });
 
   it("saves a new home area as a grid cell", async () => {
@@ -264,6 +276,7 @@ describe("Settings (signed in)", () => {
     expect(await screen.findByText("Home area saved.")).toBeInTheDocument();
     expect(lastRequest("PUT", "/me/settings")?.body).toEqual({
       language: null,
+      remove_purifier: false,
       home_label: "Mumbai",
       lat: 19.05,
       lon: 72.85,
@@ -403,12 +416,15 @@ describe("Settings (signed in)", () => {
   it("saves a language switch to the profile", async () => {
     const user = userEvent.setup();
     renderApp("/settings", signedIn());
-    await screen.findByRole("switch");
+    await screen.findByRole("switch", { name: /health conditions/ });
     const settingsGroup = screen.getAllByRole("group", { name: "Language" }).at(-1);
     if (!settingsGroup) throw new Error("no language selector");
     await user.click(within(settingsGroup).getByRole("button", { name: "हिन्दी" }));
     await waitFor(() =>
-      expect(lastRequest("PUT", "/me/settings")?.body).toEqual({ language: "hi" }),
+      expect(lastRequest("PUT", "/me/settings")?.body).toEqual({
+        language: "hi",
+        remove_purifier: false,
+      }),
     );
   });
 });
@@ -460,5 +476,162 @@ describe("Home area labels", () => {
     familyStore.home = { label: null, grid_cell: "286_772", lat: 28.65, lon: 77.25 };
     renderApp("/settings", signedIn());
     expect(await screen.findByText("Current: Near Delhi")).toBeInTheDocument();
+  });
+});
+
+describe("Their usual day and the two health questions", () => {
+  it("adds parts of the day and the yes/no answers to a member", async () => {
+    const user = userEvent.setup();
+    renderApp("/family", signedIn());
+    await user.click(await screen.findByRole("button", { name: "Add member" }));
+    const dialog = screen.getByRole("dialog", { name: "Add a family member" });
+    await user.type(within(dialog).getByLabelText("Nickname"), "Nani");
+    await user.click(within(dialog).getByRole("radio", { name: "60+ years" }));
+
+    const day = within(dialog).getByRole("group", { name: "Their usual day (optional)" });
+    await user.click(within(day).getByRole("button", { name: "Add a part of the day" }));
+    await user.click(within(day).getByRole("button", { name: "Add a part of the day" }));
+    const parts = within(day).getAllByRole("listitem");
+    expect(parts).toHaveLength(2);
+    // Change the second part (school by default) to an evening walk, 1 hour.
+    await user.selectOptions(within(nth(parts, 1)).getByLabelText("What"), "walk");
+    await user.selectOptions(within(nth(parts, 1)).getByLabelText("Usually starts"), "18");
+    await user.selectOptions(within(nth(parts, 1)).getByLabelText("How long"), "60");
+    await user.selectOptions(
+      within(nth(parts, 1)).getByLabelText("How hard they breathe"),
+      "light",
+    );
+    // Remove the first one.
+    await user.click(within(nth(parts, 0)).getByRole("button", { name: /^Remove Walk at/ }));
+    expect(within(day).getAllByRole("listitem")).toHaveLength(1);
+
+    await user.click(
+      within(dialog).getByRole("checkbox", { name: "Sleeps in the room with the air purifier" }),
+    );
+    const inhaler = within(dialog).getByRole("checkbox", { name: "Carries a reliever inhaler" });
+    await user.click(inhaler);
+    // With no condition chosen, a gentle hint suggests adding one.
+    expect(within(dialog).getByText(/you can add it above as well/)).toBeInTheDocument();
+    await user.click(
+      within(dialog).getByRole("checkbox", { name: "Gets breathless easily on bad air days" }),
+    );
+    expect(await axeViolations(dialog)).toEqual([]);
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+
+    await screen.findByRole("article", { name: "Nani" });
+    expect(lastRequest("POST", "/members")?.body).toMatchObject({
+      nickname: "Nani",
+      routine: [{ kind: "walk", start_hour: 18, minutes: 60, effort: "light" }],
+      sleeps_in_purifier_room: true,
+      reliever_inhaler: true,
+      breathless_easily: true,
+    });
+  });
+
+  it("never sends the health answers without health consent", async () => {
+    familyStore.consent = { health: false, current: true };
+    const user = userEvent.setup();
+    renderApp("/family", signedIn());
+    await user.click(await screen.findByRole("button", { name: "Add member" }));
+    const dialog = screen.getByRole("dialog", { name: "Add a family member" });
+    expect(
+      within(dialog).queryByRole("checkbox", { name: "Carries a reliever inhaler" }),
+    ).toBeNull();
+    await user.type(within(dialog).getByLabelText("Nickname"), "Ravi");
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    await screen.findByRole("article", { name: "Ravi" });
+    const body = lastRequest("POST", "/members")?.body as Record<string, unknown>;
+    expect(body).not.toHaveProperty("reliever_inhaler");
+    expect(body).not.toHaveProperty("breathless_easily");
+    expect(body).not.toHaveProperty("conditions");
+  });
+});
+
+describe("Settings: purifier and AI explanations", () => {
+  it("saves, checks and removes the purifier", async () => {
+    const user = userEvent.setup();
+    const { container } = renderApp("/settings", signedIn());
+    const section = await screen.findByRole("region", { name: "Air purifier" });
+    await user.type(within(section).getByLabelText("CADR (m³/h)"), "5");
+    await user.type(within(section).getByLabelText("Room size (m²)"), "१२"); // Hindi digits
+    await user.click(within(section).getByRole("button", { name: "Save purifier" }));
+    expect(within(section).getByText("Enter a CADR from 10 to 3000.")).toBeInTheDocument();
+    expect(within(section).getByLabelText("CADR (m³/h)")).toHaveFocus();
+
+    await user.clear(within(section).getByLabelText("CADR (m³/h)"));
+    await user.type(within(section).getByLabelText("CADR (m³/h)"), "250");
+    await user.click(within(section).getByRole("button", { name: "Save purifier" }));
+    expect(await within(section).findByText("Purifier saved.")).toBeInTheDocument();
+    expect(lastRequest("PUT", "/me/settings")?.body).toEqual({
+      language: null,
+      remove_purifier: false,
+      purifier: { cadr_m3h: 250, room_m2: 12 },
+    });
+    expect(within(section).getByText("Current: CADR 250 m³/h, room 12 m²")).toBeInTheDocument();
+    expect(await axeViolations(container)).toEqual([]);
+
+    await user.click(within(section).getByRole("button", { name: "Remove purifier" }));
+    expect(await within(section).findByText("Purifier removed.")).toBeInTheDocument();
+    expect(lastRequest("PUT", "/me/settings")?.body).toEqual({
+      language: null,
+      remove_purifier: true,
+    });
+  });
+
+  it("turns AI explanations off and on", async () => {
+    const user = userEvent.setup();
+    renderApp("/settings", signedIn());
+    const toggle = await screen.findByRole("switch", { name: /plain words \(AI\)/ });
+    expect(toggle).toHaveAttribute("aria-checked", "true");
+    await user.click(toggle);
+    expect(await screen.findByText("AI explanations turned off and deleted.")).toBeInTheDocument();
+    expect(toggle).toHaveAttribute("aria-checked", "false");
+    expect(lastRequest("PUT", "/me/settings")?.body).toEqual({
+      language: null,
+      remove_purifier: false,
+      ai_explanations: false,
+    });
+  });
+});
+
+describe("Review fixes: editor focus, deep link, switch label", () => {
+  it("moves focus to the new part, and to the next one after a removal", async () => {
+    const user = userEvent.setup();
+    renderApp("/family", signedIn());
+    await user.click(await screen.findByRole("button", { name: "Add member" }));
+    const dialog = screen.getByRole("dialog", { name: "Add a family member" });
+    const day = within(dialog).getByRole("group", { name: "Their usual day (optional)" });
+    const add = () =>
+      user.click(within(day).getByRole("button", { name: "Add a part of the day" }));
+    await add();
+    await waitFor(() =>
+      expect(within(day).getByRole("group", { name: "Part 1: Walk" })).toContainElement(
+        document.activeElement as HTMLElement,
+      ),
+    );
+    for (let i = 0; i < 5; i++) await add();
+    expect(within(day).queryByRole("button", { name: "Add a part of the day" })).toBeNull();
+    expect(within(day).getByText("Up to 6 parts of the day.")).toBeInTheDocument();
+    // Remove part 2 (School): focus goes to what is now part 2.
+    await user.click(within(day).getByRole("button", { name: /^Remove School at/ }));
+    await waitFor(() =>
+      expect(within(day).getByRole("group", { name: /^Part 2:/ })).toContainElement(
+        document.activeElement as HTMLElement,
+      ),
+    );
+    expect(within(day).getByRole("button", { name: "Add a part of the day" })).toBeInTheDocument();
+  });
+
+  it("opens a member's form from a plan page link", async () => {
+    renderApp("/family?edit=aaaaaaaa-0000-4000-8000-000000000001", signedIn());
+    expect(await screen.findByRole("dialog", { name: "Edit Dad" })).toBeInTheDocument();
+  });
+
+  it("flips the AI switch from its words too", async () => {
+    const user = userEvent.setup();
+    renderApp("/settings", signedIn());
+    const toggle = await screen.findByRole("switch", { name: /plain words \(AI\)/ });
+    await user.click(screen.getByText("Explain each person's plan in plain words (AI)"));
+    await waitFor(() => expect(toggle).toHaveAttribute("aria-checked", "false"));
   });
 });

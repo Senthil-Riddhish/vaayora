@@ -7,6 +7,7 @@ from app.services.air import AirService
 from app.services.chat_history import ChatHistoryService
 from app.services.family import FamilyService
 from app.services.plans import PlanService
+from app.services.stories import StoryService
 
 
 def air_service(request: Request) -> AirService:
@@ -31,4 +32,9 @@ def chat_service(request: Request) -> ChatService:
 
 def chat_history(request: Request) -> ChatHistoryService:
     service: ChatHistoryService = request.app.state.chat_history
+    return service
+
+
+def story_service(request: Request) -> StoryService:
+    service: StoryService = request.app.state.story_service
     return service
