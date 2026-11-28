@@ -4,7 +4,7 @@ check and the number guard. Air data comes from the mocked Open-Meteo fixture.""
 
 import json
 import uuid
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime, timedelta, tzinfo
 from pathlib import Path
 
 import httpx
@@ -21,6 +21,7 @@ from app.orchestrator import executor, formatter, templates
 from app.orchestrator.executor import Gathered
 from app.orchestrator.text import t
 from app.orchestrator.validator import allowed_numbers, has_devanagari, unknown_numbers
+from app.services import air as air_service
 from app.services.air import AirService
 from app.tools.base import RetryPolicy
 from tests.test_air_service import mock_open_meteo
@@ -275,7 +276,18 @@ def test_number_guard() -> None:
     assert unknown_numbers("0.70 kg", {"kg": 0.7}) == set()
 
 
-async def test_asked_part_of_the_day(air: AirService) -> None:
+async def test_asked_part_of_the_day(air: AirService, monkeypatch: pytest.MonkeyPatch) -> None:
+    # Past hours drop out of the forecast, so pin the clock to 08:00 IST today: the evening is
+    # still ahead whatever time the test runs.
+    ist = timedelta(hours=5, minutes=30)
+    morning = (datetime.now(UTC) + ist).replace(hour=8, minute=0, second=0, microsecond=0) - ist
+
+    class _Clock(datetime):
+        @classmethod
+        def now(cls, tz: tzinfo | None = None) -> datetime:  # type: ignore[override]
+            return morning if tz is None else morning.astimezone(tz)
+
+    monkeypatch.setattr(air_service, "datetime", _Clock)
     data, _ = await gathered(air, "activity_timing", when="evening")
     assert data.asked is not None and data.asked.part == "evening"
     reply = templates.reply("activity_timing", data, "en", signed_in=False)

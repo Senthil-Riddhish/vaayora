@@ -10,7 +10,10 @@ const auth = vi.hoisted(() => ({
   resetPasswordForEmail: vi.fn(),
 }));
 
-vi.mock("../lib/supabase", () => ({ supabase: { auth } }));
+vi.mock("../lib/supabase", () => ({
+  getSupabase: () => Promise.resolve({ auth }),
+  supabaseConfigured: true,
+}));
 
 const session = { access_token: "t", user: { email: "asha@example.com" } };
 

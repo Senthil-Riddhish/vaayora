@@ -1,12 +1,28 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { API_BASE_URL } from "../../lib/api";
 import { familyStore, makeMember, newAccount } from "../../test/familyFixtures";
 import { server } from "../../test/server";
 import { authState, axeViolations, renderApp } from "../../test/utils";
+
+// Re-entering the password before deleting the account: Supabase sign-in is faked.
+const { signInWithPassword } = vi.hoisted(() => ({
+  signInWithPassword: vi.fn(async ({ password }: { email: string; password: string }) =>
+    password === "right-pass"
+      ? { data: { session: { access_token: "test-access-token" } }, error: null }
+      : {
+          data: { session: null },
+          error: { message: "Invalid login credentials", code: "invalid_credentials", status: 400 },
+        },
+  ),
+}));
+vi.mock("../../lib/supabase", () => ({
+  getSupabase: () => Promise.resolve({ auth: { signInWithPassword } }),
+  supabaseConfigured: true,
+}));
 
 const signedIn = () => authState("signedIn");
 const lastRequest = (method: string, path: string) =>
@@ -272,7 +288,25 @@ describe("Settings (signed in)", () => {
     await user.clear(confirmInput);
     await user.type(confirmInput, "delete"); // any letter case
     await user.click(within(dialog).getByRole("button", { name: "Delete everything" }));
+    const password = within(dialog).getByLabelText("Your password");
+    expect(within(dialog).getByText("Enter your password.")).toBeInTheDocument();
+    expect(password).toHaveFocus();
+    expect(lastRequest("DELETE", "/me")).toBeUndefined();
+
+    await user.type(password, "wrong-pass");
+    await user.click(within(dialog).getByRole("button", { name: "Delete everything" }));
+    expect(await within(dialog).findByText(/That password isn't right/)).toBeInTheDocument();
+    expect(password).toHaveFocus();
+    expect(lastRequest("DELETE", "/me")).toBeUndefined();
+
+    await user.clear(password);
+    await user.type(password, "right-pass");
+    await user.click(within(dialog).getByRole("button", { name: "Delete everything" }));
     await waitFor(() => expect(auth.signOut).toHaveBeenCalled());
+    expect(signInWithPassword).toHaveBeenLastCalledWith({
+      email: "asha@example.com",
+      password: "right-pass",
+    });
     expect(lastRequest("DELETE", "/me")).toBeDefined();
     await waitFor(() => expect(router.state.location.pathname).toBe("/"));
   });
@@ -290,11 +324,80 @@ describe("Settings (signed in)", () => {
     await user.click(await screen.findByRole("button", { name: "Delete my account" }));
     const dialog = screen.getByRole("dialog");
     await user.type(within(dialog).getByLabelText("Type DELETE to confirm"), "DELETE");
+    await user.type(within(dialog).getByLabelText("Your password"), "right-pass");
     await user.click(within(dialog).getByRole("button", { name: "Delete everything" }));
     expect(await within(dialog).findByRole("alert")).toHaveTextContent(
       "Your data was deleted, but your sign-in could not be removed.",
     );
     expect(auth.signOut).not.toHaveBeenCalled();
+  });
+
+  async function submitDelete(passwordText = "right-pass") {
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Delete my account" }));
+    const dialog = screen.getByRole("dialog", { name: "Delete your account?" });
+    await user.type(within(dialog).getByLabelText("Type DELETE to confirm"), "DELETE");
+    const password = within(dialog).getByLabelText("Your password");
+    await user.type(password, passwordText);
+    await user.click(within(dialog).getByRole("button", { name: "Delete everything" }));
+    return { user, dialog, password };
+  }
+
+  it("shows a sign-in-again request on the password field and stays signed in", async () => {
+    familyStore.failNext = { method: "DELETE", path: "/me", code: "reauth_required", status: 403 };
+    const auth = signedIn();
+    const { router } = renderApp("/settings", auth);
+    const { user, dialog, password } = await submitDelete();
+    expect(
+      await within(dialog).findByText("Please enter your password again to delete your account."),
+    ).toBeInTheDocument();
+    expect(password).toHaveFocus();
+    expect(password).toHaveAttribute("aria-invalid", "true");
+    expect(within(dialog).queryByRole("alert")).not.toBeInTheDocument();
+    expect(auth.signOut).not.toHaveBeenCalled();
+    expect(router.state.location.pathname).toBe("/settings");
+    // Typing again clears the error.
+    await user.type(password, "x");
+    expect(password).not.toHaveAttribute("aria-invalid");
+  });
+
+  it("keeps everything in place when the server fails after the password check", async () => {
+    familyStore.failNext = { method: "DELETE", path: "/me", code: "internal", status: 500 };
+    const auth = signedIn();
+    const { router } = renderApp("/settings", auth);
+    const { dialog, password } = await submitDelete();
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+      "Something went wrong. Please try again.",
+    );
+    expect(password).toHaveValue("right-pass");
+    expect(auth.signOut).not.toHaveBeenCalled();
+    expect(router.state.location.pathname).toBe("/settings");
+    expect(screen.getByRole("heading", { level: 1, name: "Settings" })).toBeInTheDocument();
+  });
+
+  it("does not call a rate limit a wrong password", async () => {
+    signInWithPassword.mockResolvedValueOnce({
+      data: { session: null },
+      error: { message: "Too many requests", code: "over_request_rate_limit", status: 429 },
+    } as never);
+    renderApp("/settings", signedIn());
+    const { dialog } = await submitDelete();
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+      "Too many requests. Please wait a moment and try again.",
+    );
+    expect(within(dialog).queryByText(/That password isn't right/)).not.toBeInTheDocument();
+    expect(lastRequest("DELETE", "/me")).toBeUndefined();
+  });
+
+  it("clears the password and error when the dialog is reopened", async () => {
+    renderApp("/settings", signedIn());
+    const { user, dialog } = await submitDelete("wrong-pass");
+    expect(await within(dialog).findByText(/That password isn't right/)).toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    await user.click(screen.getByRole("button", { name: "Delete my account" }));
+    const again = screen.getByRole("dialog", { name: "Delete your account?" });
+    expect(within(again).getByLabelText("Your password")).toHaveValue("");
+    expect(within(again).queryByText(/That password isn't right/)).not.toBeInTheDocument();
   });
 
   it("saves a language switch to the profile", async () => {

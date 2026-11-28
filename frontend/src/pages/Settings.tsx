@@ -10,6 +10,7 @@ import { ActionRow, Dialog } from "../components/ui/Dialog";
 import { ErrorState } from "../components/ui/ErrorState";
 import { PageContainer } from "../components/ui/PageContainer";
 import { PageSkeleton } from "../components/ui/PageSkeleton";
+import { PrivacyContact } from "../components/ui/PrivacyContact";
 import { SignInPrompt } from "../components/ui/SignInPrompt";
 import { TextInput } from "../components/ui/TextInput";
 import { ApiError, type Me } from "../lib/api";
@@ -202,6 +203,7 @@ function PrivacySection({ me }: { me: Me }) {
       <p id={storedId} className="mt-1 text-body-sm text-body">
         {t("settings.privacyStored")}
       </p>
+      <PrivacyContact className="mt-2 text-body-sm text-body" />
       {me.consent ? (
         <p className="mt-2 text-body-sm text-muted">
           {t("settings.consentGiven", { date: formatLongDate(new Date(me.consent.given_at)) })}
@@ -298,12 +300,27 @@ const CONFIRM_WORD = "DELETE";
 
 function DeleteSection() {
   const { t } = useTranslation();
-  const navigate = useNavigate();
   const remove = useDeleteAccount();
   const [open, setOpen] = useState(false);
   const [typed, setTyped] = useState("");
   const [mismatch, setMismatch] = useState(false);
+  const [password, setPassword] = useState("");
+  const [passwordMissing, setPasswordMissing] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
+  const passwordRef = useRef<HTMLInputElement>(null);
+  // Errors about the password belong to the password field, not the general alert.
+  const passwordError =
+    remove.error instanceof ApiError &&
+    (remove.error.code === "wrong_password" || remove.error.code === "reauth_required")
+      ? remove.error.code
+      : null;
+
+  const close = () => {
+    // Don't keep the password in memory (state or the mutation's variables) once closed.
+    setOpen(false);
+    setPassword("");
+    remove.reset();
+  };
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -312,7 +329,21 @@ function DeleteSection() {
       inputRef.current?.focus();
       return;
     }
-    remove.mutate(undefined, { onSuccess: () => void navigate("/", { replace: true }) });
+    if (!password) {
+      setPasswordMissing(true);
+      passwordRef.current?.focus();
+      return;
+    }
+    remove.mutate(password, {
+      onError: (error) => {
+        if (
+          error instanceof ApiError &&
+          (error.code === "wrong_password" || error.code === "reauth_required")
+        ) {
+          passwordRef.current?.focus();
+        }
+      },
+    });
   };
 
   return (
@@ -325,6 +356,8 @@ function DeleteSection() {
         onClick={() => {
           setTyped("");
           setMismatch(false);
+          setPassword("");
+          setPasswordMissing(false);
           remove.reset();
           setOpen(true);
         }}
@@ -336,7 +369,7 @@ function DeleteSection() {
         open={open}
         title={t("settings.deleteDialogTitle")}
         description={t("settings.deleteDialogBody")}
-        onClose={() => setOpen(false)}
+        onClose={close}
       >
         <form noValidate onSubmit={submit} className="flex flex-col gap-6">
           <TextInput
@@ -353,7 +386,27 @@ function DeleteSection() {
               setMismatch(false);
             }}
           />
-          {remove.isError ? (
+          <TextInput
+            ref={passwordRef}
+            type="password"
+            label={t("settings.deletePasswordLabel")}
+            hint={t("settings.deletePasswordHint")}
+            value={password}
+            autoComplete="current-password"
+            error={
+              passwordMissing
+                ? t("settings.deletePasswordMissing")
+                : passwordError
+                  ? t(`errors.${passwordError}`)
+                  : null
+            }
+            onChange={(event) => {
+              setPassword(event.target.value);
+              setPasswordMissing(false);
+              if (passwordError) remove.reset();
+            }}
+          />
+          {remove.isError && !passwordError ? (
             <p role="alert" className="text-body-sm text-error">
               {errorText(remove.error, t)}
             </p>
@@ -367,7 +420,7 @@ function DeleteSection() {
             >
               {t("settings.deleteConfirm")}
             </Button>
-            <Button variant="secondary" onClick={() => setOpen(false)}>
+            <Button variant="secondary" onClick={close}>
               {t("common.cancel")}
             </Button>
           </ActionRow>

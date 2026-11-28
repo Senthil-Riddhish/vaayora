@@ -208,7 +208,7 @@ Budgets (tests or CI enforce these where possible)
 | `POST /chat` | p95 < 4 s (warm) |
 | External calls | grid-cell cache 30–60 min; independent calls via `asyncio.gather` |
 | DB | indexes on every FK + `(grid_cell, hour)`; no N+1 (one query per list) |
-| Frontend initial JS | ≤ 200 KB gzip; Leaflet and Recharts lazy-loaded per route |
+| Frontend initial JS | ≤ 200 KiB gzip (level 9, every script and modulepreload in `index.html`); enforced in CI by `npm run check:size`; Leaflet, Recharts and Supabase lazy-loaded |
 | Lighthouse mobile (throttled) | Performance ≥ 85 |
 | Render cold start | lazy-load fastembed and pandas; keep import time of `app.main` small |
 

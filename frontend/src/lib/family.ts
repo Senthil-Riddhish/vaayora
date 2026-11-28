@@ -1,8 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo } from "react";
+import { useNavigate } from "react-router";
 
 import { ApiError, accountApi, type Me, type Member, type MemberIn, type MemberPatch } from "./api";
 import { useAuth } from "./auth";
+import { authErrorCode } from "./authErrors";
+import { getSupabase } from "./supabase";
 
 /**
  * Signed-in data (profile, consent, family members). Every call carries the current Supabase
@@ -95,13 +98,39 @@ export function useDeleteMember() {
   });
 }
 
+/** Only a rejected password is "wrong password"; rate limits and outages say what they are. */
+function passwordCheckError(error: unknown): ApiError {
+  switch (authErrorCode(error)) {
+    case "invalidCredentials":
+      return new ApiError("wrong_password", 400);
+    case "rateLimited":
+      return new ApiError("rate_limited", 429);
+    case "network":
+      return new ApiError("network", 0);
+    default:
+      return new ApiError("generic", 0);
+  }
+}
+
 export function useDeleteAccount() {
-  const account = useAccountApi();
   const queryClient = useQueryClient();
-  const { signOut } = useAuth();
+  const { signOut, session } = useAuth();
+  const navigate = useNavigate();
   return useMutation({
-    mutationFn: () => account.deleteAccount(),
+    // The backend only deletes after a fresh sign-in: confirm the password first, then use
+    // the new session's token.
+    mutationFn: async (password: string) => {
+      const supabase = await getSupabase();
+      const email = session?.user.email;
+      if (!supabase || !email) throw new ApiError("auth_unavailable", 0);
+      const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+      if (error) throw passwordCheckError(error);
+      if (!data.session) throw new ApiError("wrong_password", 400);
+      await accountApi(data.session.access_token).deleteAccount();
+    },
     onSuccess: async () => {
+      // Go home first: signing out unmounts the Settings page, so a later redirect would never run.
+      await navigate("/", { replace: true });
       queryClient.clear();
       await signOut();
     },
