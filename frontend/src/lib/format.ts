@@ -50,3 +50,25 @@ export function localDateIso(date: Date = new Date()): string {
 export function localMonthIso(date: Date = new Date()): string {
   return localDateIso(date).slice(0, 7);
 }
+
+/** A whole local hour of the day (0-23), e.g. "6:00 am" or "18:00" in the active language. */
+export function formatClockHour(hour: number): string {
+  return new Intl.DateTimeFormat(locale(currentLanguage()), {
+    hour: "numeric",
+    minute: "2-digit",
+    timeZone: "UTC",
+  }).format(new Date(Date.UTC(2026, 0, 1, hour)));
+}
+
+/** The short weekday of a local calendar date ("2026-11-28" → "Sat"). */
+export function formatWeekday(isoDate: string): string {
+  return new Intl.DateTimeFormat(locale(currentLanguage()), {
+    weekday: "short",
+    timeZone: "UTC",
+  }).format(new Date(`${isoDate}T12:00:00Z`));
+}
+
+/** Minutes as "45 min", "1 h" or "1 h 30 min" (units localised by the caller's i18n). */
+export function splitMinutes(minutes: number): { hours: number; minutes: number } {
+  return { hours: Math.floor(minutes / 60), minutes: minutes % 60 };
+}

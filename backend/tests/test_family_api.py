@@ -534,3 +534,119 @@ def test_recently_authenticated_edges() -> None:
     assert not user.recently_authenticated(300, now=at(300.001))
     assert user.recently_authenticated(300, now=at(-LEEWAY_S))  # clock skew allowed
     assert not user.recently_authenticated(300, now=at(-LEEWAY_S - 1))  # from the future
+
+
+# ---- P7: usual day, the two health answers, purifier, AI explanations setting -------------
+
+WALK = {"kind": "walk", "start_hour": 6, "minutes": 45, "effort": "moderate"}
+OFFICE = {"kind": "office", "start_hour": 9, "minutes": 480, "effort": "light"}
+
+
+@needs_db
+async def test_routine_is_saved_in_order_and_validated(
+    api: httpx.AsyncClient, pool: asyncpg.Pool
+) -> None:
+    user = await new_user(pool)
+    await consent(api, user)
+    body = {**DAD, "routine": [OFFICE, WALK], "sleeps_in_purifier_room": True}
+    member = (await api.post("/members", json=body, headers=auth(user))).json()
+    assert member["routine"] == [WALK, OFFICE]  # stored in order of the day
+    assert member["sleeps_in_purifier_room"] is True
+    for routine in (
+        [WALK] * 7,
+        [{**WALK, "start_hour": 24}],
+        [{**WALK, "minutes": 5}],
+        [{**WALK, "kind": "nap"}],
+        [{**WALK, "effort": "extreme"}],
+        [{**WALK, "where": "Lodhi Garden"}],  # no places, only kinds and hours
+    ):
+        r = await api.patch(
+            f"/members/{member['id']}", json={"routine": routine}, headers=auth(user)
+        )
+        assert r.status_code == 422, routine
+    r = await api.patch(f"/members/{member['id']}", json={"routine": []}, headers=auth(user))
+    assert r.json()["routine"] == [] and r.json()["nickname"] == "Dad"
+
+
+@needs_db
+async def test_health_answers_need_consent_are_encrypted_and_deleted(
+    api: httpx.AsyncClient, pool: asyncpg.Pool
+) -> None:
+    user = await new_user(pool)
+    await consent(api, user, health=False)
+    r = await api.post("/members", json={**DAD, "reliever_inhaler": True}, headers=auth(user))
+    assert (r.status_code, code(r)) == (403, "health_consent_required")
+
+    await consent(api, user, health=True)
+    body = {**DAD, "reliever_inhaler": True, "breathless_easily": True}
+    member = (await api.post("/members", json=body, headers=auth(user))).json()
+    assert member["reliever_inhaler"] and member["breathless_easily"]
+    assert member["conditions"] == []
+    raw = bytes(await pool.fetchval("select conditions_enc from public.member_health"))
+    assert b"inhaler" not in raw and b"breathless" not in raw
+
+    # Changing something else keeps them; clearing both (no conditions) removes the record.
+    url = f"/members/{member['id']}"
+    kept = (await api.patch(url, json={"commute_minutes": 30}, headers=auth(user))).json()
+    assert kept["reliever_inhaler"] and kept["breathless_easily"]
+    cleared = (
+        await api.patch(
+            url, json={"reliever_inhaler": False, "breathless_easily": False}, headers=auth(user)
+        )
+    ).json()
+    assert not cleared["reliever_inhaler"] and not cleared["breathless_easily"]
+    assert await pool.fetchval("select count(*) from public.member_health") == 0
+
+    # Health consent off deletes them with the conditions, and saved AI explanations too.
+    await api.patch(url, json={"reliever_inhaler": True}, headers=auth(user))
+    await pool.execute(
+        "insert into public.plan_stories (member_id, user_id, day, language, plan_hash, story_enc)"
+        " values ($1, $2, current_date, 'en', $3, $4)",
+        uuid.UUID(member["id"]),
+        user,
+        "h" * 32,
+        b"x",
+    )
+    await consent(api, user, health=False)
+    assert await pool.fetchval("select count(*) from public.member_health") == 0
+    assert await pool.fetchval("select count(*) from public.plan_stories") == 0
+    got = (await api.get(url, headers=auth(user))).json()
+    assert not got["reliever_inhaler"] and not got["breathless_easily"]
+
+
+@needs_db
+async def test_purifier_and_ai_setting(api: httpx.AsyncClient, pool: asyncpg.Pool) -> None:
+    user = await new_user(pool)
+    me = await consent_me(api, user)
+    assert me["purifier"] is None and me["ai_explanations"] is True
+
+    purifier = {"cadr_m3h": 250, "room_m2": 12}
+    me = (await api.put("/me/settings", json={"purifier": purifier}, headers=auth(user))).json()
+    assert me["purifier"] == purifier
+    me = (await api.put("/me/settings", json={"language": "hi"}, headers=auth(user))).json()
+    assert me["purifier"] == purifier  # untouched by other changes
+    for bad in ({"cadr_m3h": 5, "room_m2": 12}, {"cadr_m3h": 250, "room_m2": 500}):
+        r = await api.put("/me/settings", json={"purifier": bad}, headers=auth(user))
+        assert r.status_code == 422, bad
+    me = (await api.put("/me/settings", json={"remove_purifier": True}, headers=auth(user))).json()
+    assert me["purifier"] is None
+
+    member = (await api.post("/members", json=DAD, headers=auth(user))).json()
+    await pool.execute(
+        "insert into public.plan_stories (member_id, user_id, day, language, plan_hash, story_enc)"
+        " values ($1, $2, current_date, 'en', $3, $4)",
+        uuid.UUID(member["id"]),
+        user,
+        "h" * 32,
+        b"x",
+    )
+    me = (await api.put("/me/settings", json={"ai_explanations": False}, headers=auth(user))).json()
+    assert me["ai_explanations"] is False
+    assert await pool.fetchval("select count(*) from public.plan_stories") == 0  # removed too
+
+
+async def consent_me(api: httpx.AsyncClient, user: uuid.UUID) -> dict[str, object]:
+    r = await api.put("/me/consent", json={"health": False}, headers=auth(user))
+    assert r.status_code == 200
+    data: dict[str, object] = r.json()
+    return data

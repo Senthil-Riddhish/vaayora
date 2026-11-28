@@ -12,7 +12,7 @@ from app.compute.grid import from_id
 from app.db.actions import ActionRepo
 from app.errors import AppError
 from app.models.air import DayOutlook, Forecast
-from app.models.family import Member
+from app.models.family import HomePurifier, Member
 from app.models.plan import (
     ActionIn,
     ActionLog,
@@ -27,6 +27,10 @@ from app.models.plan import (
 )
 from app.services.air import AirService, DataUnavailable
 from app.services.family import FamilyService
+
+# Today plus 5 more days, for the member plan's outlook.
+OUTLOOK_HOURS = 24 * 6
+OUTLOOK_DAYS = 5
 
 
 class HomeRequired(AppError):
@@ -68,7 +72,7 @@ class PlanService:
     air: AirService
     actions: ActionRepo
 
-    async def _forecast(self, user_id: UUID) -> Forecast:
+    async def _home_forecast(self, user_id: UUID) -> tuple[Forecast, HomePurifier | None]:
         me = await self.family.me(user_id)
         if me.home is None:
             raise HomeRequired("Set your home area in Settings to get daily plans.")
@@ -76,7 +80,8 @@ class PlanService:
             cell = from_id(me.home.grid_cell)
         except ValueError:  # damaged stored value: ask for the home area again
             raise HomeRequired("Set your home area in Settings to get daily plans.") from None
-        return await self.air.forecast(cell)
+        forecast = await self.air.forecast(cell, hours=OUTLOOK_HOURS, days=OUTLOOK_DAYS)
+        return forecast, me.purifier
 
     @staticmethod
     def _outlook(forecast: Forecast, day: Day) -> DayOutlook:
@@ -87,9 +92,26 @@ class PlanService:
 
     @classmethod
     def plan_for(
-        cls, member: Member, forecast: Forecast, day: Day, *, include_hourly: bool
+        cls,
+        member: Member,
+        forecast: Forecast,
+        day: Day,
+        *,
+        include_hourly: bool,
+        purifier: HomePurifier | None = None,
     ) -> MemberPlan:
         outlook = cls._outlook(forecast, day)
+        start = 0 if day == "today" else 1
+        outlook_days = (
+            daily_plan.outlook(
+                daily_plan.member_group(member),
+                forecast.hours,
+                forecast.days[start:],  # the plan's own day first, then the days after it
+                forecast.utc_offset_seconds,
+            )
+            if include_hourly
+            else None
+        )
         return daily_plan.member_plan(
             member,
             day=outlook.date,
@@ -100,12 +122,18 @@ class PlanService:
             no_window_reason=outlook.no_window_reason,
             utc_offset_seconds=forecast.utc_offset_seconds,
             include_hourly=include_hourly,
+            purifier=purifier,
+            outlook_days=outlook_days,
+            not_before=datetime.now(UTC) if day == "today" else None,
         )
 
     async def plans(self, user_id: UUID, day: Day) -> PlansResponse:
-        forecast = await self._forecast(user_id)
+        forecast, purifier = await self._home_forecast(user_id)
         members = await self.family.list_members(user_id)
-        plans = [self.plan_for(m, forecast, day, include_hourly=False) for m in members]
+        plans = [
+            self.plan_for(m, forecast, day, include_hourly=False, purifier=purifier)
+            for m in members
+        ]
         return PlansResponse(
             day=day,
             date=self._outlook(forecast, day).date,
@@ -120,7 +148,7 @@ class PlanService:
 
     async def member_plan(self, user_id: UUID, member_id: UUID, day: Day) -> MemberPlanResponse:
         member = await self.family.get_member(user_id, member_id)  # 404 if not theirs
-        forecast = await self._forecast(user_id)
+        forecast, purifier = await self._home_forecast(user_id)
         return MemberPlanResponse(
             day=day,
             grid_cell=forecast.grid_cell,
@@ -129,7 +157,7 @@ class PlanService:
             source=forecast.source,
             fetched_at=forecast.fetched_at,
             is_stale=forecast.is_stale,
-            plan=self.plan_for(member, forecast, day, include_hourly=True),
+            plan=self.plan_for(member, forecast, day, include_hourly=True, purifier=purifier),
         )
 
     # ---- impact ------------------------------------------------------------------------

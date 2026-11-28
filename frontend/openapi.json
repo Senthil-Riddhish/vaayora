@@ -290,7 +290,7 @@
       "delete": {
         "tags": ["account"],
         "summary": "Delete Me",
-        "description": "Delete every stored row for this user, then the login itself.",
+        "description": "Delete every stored row for this user, then the login itself. Needs a fresh sign-in\n(password entered again within the last 5 minutes). This makes deleting from a device that\nwas merely left signed in harder; it is not a hard barrier against someone who can also\nchange the password from that session (see README, Supabase settings).",
         "operationId": "delete_me_me_delete",
         "responses": {
           "204": {
@@ -645,6 +645,74 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/MemberPlanResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/plans/{member_id}/story": {
+      "get": {
+        "tags": ["plans"],
+        "summary": "Member Story",
+        "description": "AI-written explanations of this member's plan (Groq only, anonymised, checked; saved for\nthe day). `source` says whether they came from the AI or are off / unavailable.",
+        "operationId": "member_story_plans__member_id__story_get",
+        "parameters": [
+          {
+            "name": "member_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Member Id"
+            }
+          },
+          {
+            "name": "day",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": ["today", "tomorrow"],
+              "type": "string",
+              "description": "today or tomorrow, at the home area",
+              "default": "today",
+              "title": "Day"
+            },
+            "description": "today or tomorrow, at the home area"
+          },
+          {
+            "name": "language",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": ["en", "hi"],
+              "type": "string",
+              "description": "en or hi",
+              "default": "en",
+              "title": "Language"
+            },
+            "description": "en or hi"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoryResponse"
                 }
               }
             }
@@ -1729,6 +1797,28 @@
         "required": ["label", "grid_cell", "lat", "lon"],
         "title": "HomeLocation"
       },
+      "HomePurifier": {
+        "properties": {
+          "cadr_m3h": {
+            "type": "number",
+            "maximum": 3000.0,
+            "minimum": 10.0,
+            "title": "Cadr M3H",
+            "description": "Clean air delivery rate, m³/h"
+          },
+          "room_m2": {
+            "type": "number",
+            "maximum": 200.0,
+            "minimum": 3.0,
+            "title": "Room M2",
+            "description": "Floor area of the room it is in, m²"
+          }
+        },
+        "type": "object",
+        "required": ["cadr_m3h", "room_m2"],
+        "title": "HomePurifier",
+        "description": "The family's air purifier (optional), for the bedroom advice."
+      },
       "HourlyAqi": {
         "properties": {
           "time": {
@@ -1984,6 +2074,22 @@
             "type": "integer",
             "title": "Member Count"
           },
+          "purifier": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HomePurifier"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ai_explanations": {
+            "type": "boolean",
+            "title": "Ai Explanations",
+            "description": "Show AI-written explanations on plan pages (Groq only)",
+            "default": true
+          },
           "onboarding_complete": {
             "type": "boolean",
             "title": "Onboarding Complete",
@@ -2048,6 +2154,29 @@
             },
             "type": "array",
             "title": "Conditions"
+          },
+          "routine": {
+            "items": {
+              "$ref": "#/components/schemas/RoutineItem"
+            },
+            "type": "array",
+            "title": "Routine",
+            "default": []
+          },
+          "sleeps_in_purifier_room": {
+            "type": "boolean",
+            "title": "Sleeps In Purifier Room",
+            "default": false
+          },
+          "reliever_inhaler": {
+            "type": "boolean",
+            "title": "Reliever Inhaler",
+            "default": false
+          },
+          "breathless_easily": {
+            "type": "boolean",
+            "title": "Breathless Easily",
+            "default": false
           },
           "created_at": {
             "type": "string",
@@ -2160,6 +2289,30 @@
             "type": "array",
             "maxItems": 5,
             "title": "Conditions"
+          },
+          "routine": {
+            "items": {
+              "$ref": "#/components/schemas/RoutineItem"
+            },
+            "type": "array",
+            "maxItems": 6,
+            "title": "Routine"
+          },
+          "sleeps_in_purifier_room": {
+            "type": "boolean",
+            "title": "Sleeps In Purifier Room",
+            "default": false
+          },
+          "reliever_inhaler": {
+            "type": "boolean",
+            "title": "Reliever Inhaler",
+            "default": false
+          },
+          "breathless_easily": {
+            "type": "boolean",
+            "title": "Breathless Easily",
+            "description": "Gets breathless on bad days",
+            "default": false
           }
         },
         "additionalProperties": false,
@@ -2259,6 +2412,54 @@
               }
             ],
             "title": "Conditions"
+          },
+          "routine": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/RoutineItem"
+                },
+                "type": "array",
+                "maxItems": 6
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Routine"
+          },
+          "sleeps_in_purifier_room": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sleeps In Purifier Room"
+          },
+          "reliever_inhaler": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reliever Inhaler"
+          },
+          "breathless_easily": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Breathless Easily"
           }
         },
         "additionalProperties": false,
@@ -2436,6 +2637,39 @@
               }
             ]
           },
+          "routine": {
+            "items": {
+              "$ref": "#/components/schemas/RoutineAdvice"
+            },
+            "type": "array",
+            "title": "Routine",
+            "default": []
+          },
+          "inhaler_reminder": {
+            "type": "boolean",
+            "title": "Inhaler Reminder",
+            "description": "Reliever inhaler and their risk is moderate or worse",
+            "default": false
+          },
+          "purifier": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PurifierAdvice"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "outlook": {
+            "items": {
+              "$ref": "#/components/schemas/OutlookDay"
+            },
+            "type": "array",
+            "title": "Outlook",
+            "description": "Only on the single-member plan",
+            "default": []
+          },
           "hourly": {
             "items": {
               "$ref": "#/components/schemas/HourlyRisk"
@@ -2548,6 +2782,59 @@
         "title": "NearbyPlace",
         "description": "Town or district for a ~11 km grid cell (OpenStreetMap). Names the area, not the user."
       },
+      "OutlookDay": {
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date",
+            "title": "Date"
+          },
+          "max_risk": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": ["low", "moderate", "high", "very_high"]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Risk",
+            "description": "This person's highest daytime risk"
+          },
+          "max_category": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": ["good", "satisfactory", "moderate", "poor", "very_poor", "severe"]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Category"
+          },
+          "best_window": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TimeWindow"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Not given for the less certain days"
+          },
+          "less_certain": {
+            "type": "boolean",
+            "title": "Less Certain",
+            "description": "Days 4-5: forecast less reliable, category only"
+          }
+        },
+        "type": "object",
+        "required": ["date", "max_risk", "max_category", "best_window", "less_certain"],
+        "title": "OutlookDay"
+      },
       "Place": {
         "properties": {
           "name": {
@@ -2600,6 +2887,63 @@
         "required": ["name", "lat", "lon"],
         "title": "Place",
         "description": "`GET /geo/search` result."
+      },
+      "PlanStory": {
+        "properties": {
+          "brief": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Brief",
+            "description": "At most 2 sentences about the day"
+          },
+          "routine": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Routine",
+            "description": "One line per routine item, in the plan's order (None: use code)",
+            "default": []
+          },
+          "why": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "enum": ["going_out", "mask", "home", "travel"]
+            },
+            "type": "object",
+            "title": "Why",
+            "description": "One sentence per action card",
+            "default": {}
+          },
+          "next_days": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Days"
+          }
+        },
+        "type": "object",
+        "title": "PlanStory"
       },
       "PlansResponse": {
         "properties": {
@@ -2688,6 +3032,24 @@
         "required": ["pollutant", "concentration", "unit", "sub_index"],
         "title": "PollutantValue"
       },
+      "PurifierAdvice": {
+        "properties": {
+          "minutes_to_clean": {
+            "type": "integer",
+            "title": "Minutes To Clean",
+            "description": "At least this long; longer if windows leak"
+          },
+          "rating": {
+            "type": "string",
+            "enum": ["good", "ok", "undersized"],
+            "title": "Rating"
+          }
+        },
+        "type": "object",
+        "required": ["minutes_to_clean", "rating"],
+        "title": "PurifierAdvice",
+        "description": "Bedroom purifier, from the family's purifier and room size (purifier calculator)."
+      },
       "PurifierResult": {
         "properties": {
           "room_m2": {
@@ -2765,6 +3127,149 @@
         "title": "ReversePlace",
         "description": "`GET /geo/reverse` result. `place` is null when no name is known or the lookup is down."
       },
+      "RoutineAdvice": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": ["walk", "school", "office", "travel_out", "travel_back", "play", "exercise"],
+            "title": "Kind"
+          },
+          "start": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Start"
+          },
+          "end": {
+            "type": "string",
+            "format": "date-time",
+            "title": "End"
+          },
+          "minutes": {
+            "type": "integer",
+            "title": "Minutes"
+          },
+          "effort": {
+            "type": "string",
+            "enum": ["light", "moderate", "hard"],
+            "title": "Effort"
+          },
+          "risk": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": ["low", "moderate", "high", "very_high"]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Risk",
+            "description": "Worst risk during its usual hours"
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "keep",
+              "take_it_easy",
+              "move",
+              "shorten",
+              "indoors",
+              "fixed",
+              "past",
+              "unknown"
+            ],
+            "title": "Action"
+          },
+          "move_to": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TimeWindow"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only when action is move"
+          },
+          "move_to_risk": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": ["low", "moderate", "high", "very_high"]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Move To Risk"
+          },
+          "keep_short": {
+            "type": "boolean",
+            "title": "Keep Short",
+            "description": "A move into a slot that is still high risk: keep it short too",
+            "default": false
+          },
+          "travel_mask": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "none_needed",
+                  "optional",
+                  "n95_advised",
+                  "n95_child_fit",
+                  "not_for_age",
+                  "unknown"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Travel Mask",
+            "description": "Fixed travel items: the plan's mask advice for the way"
+          }
+        },
+        "type": "object",
+        "required": ["kind", "start", "end", "minutes", "effort", "risk", "action"],
+        "title": "RoutineAdvice",
+        "description": "One routine item on the plan's day, with what to do about it."
+      },
+      "RoutineItem": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": ["walk", "school", "office", "travel_out", "travel_back", "play", "exercise"],
+            "title": "Kind"
+          },
+          "start_hour": {
+            "type": "integer",
+            "maximum": 23.0,
+            "minimum": 0.0,
+            "title": "Start Hour",
+            "description": "Local hour it usually starts"
+          },
+          "minutes": {
+            "type": "integer",
+            "maximum": 600.0,
+            "minimum": 10.0,
+            "title": "Minutes",
+            "description": "How long it usually takes"
+          },
+          "effort": {
+            "type": "string",
+            "enum": ["light", "moderate", "hard"],
+            "title": "Effort",
+            "description": "How hard they usually breathe",
+            "default": "moderate"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": ["kind", "start_hour", "minutes"],
+        "title": "RoutineItem",
+        "description": "One part of a person's usual day. Times are local, whole hours only (privacy: rounded)."
+      },
       "SettingsIn": {
         "properties": {
           "language": {
@@ -2817,12 +3322,87 @@
               }
             ],
             "title": "Lon"
+          },
+          "purifier": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HomePurifier"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set or replace it"
+          },
+          "remove_purifier": {
+            "type": "boolean",
+            "title": "Remove Purifier",
+            "default": false
+          },
+          "ai_explanations": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ai Explanations"
           }
         },
         "additionalProperties": false,
         "type": "object",
         "title": "SettingsIn",
         "description": "Home area: send `lat` + `lon` (optionally with `home_label`) to replace it."
+      },
+      "StoryResponse": {
+        "properties": {
+          "day": {
+            "type": "string",
+            "enum": ["today", "tomorrow"],
+            "title": "Day"
+          },
+          "date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date"
+          },
+          "language": {
+            "type": "string",
+            "enum": ["en", "hi"],
+            "title": "Language"
+          },
+          "source": {
+            "type": "string",
+            "enum": ["ai", "off", "unavailable"],
+            "title": "Source",
+            "description": "ai: written by AI from Vaayora's data · off: turned off in Settings · unavailable: the AI was busy or its answer failed a check (use the plan's own text)"
+          },
+          "story": {
+            "$ref": "#/components/schemas/PlanStory",
+            "default": {
+              "routine": [],
+              "why": {}
+            }
+          },
+          "disclaimer": {
+            "type": "boolean",
+            "const": true,
+            "title": "Disclaimer",
+            "default": true
+          }
+        },
+        "type": "object",
+        "required": ["day", "date", "language", "source"],
+        "title": "StoryResponse"
       },
       "TimeWindow": {
         "properties": {

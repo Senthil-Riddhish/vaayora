@@ -114,21 +114,24 @@ class AirService:
 
     # ---------- Forecast ----------
 
-    async def forecast(self, cell: GridCell) -> Forecast:
+    async def forecast(
+        self, cell: GridCell, *, hours: int = FORECAST_HOURS, days: int = 3
+    ) -> Forecast:
+        """The public forecast is 72 h / 3 days; plans ask for more for their 5-day outlook."""
         data, fetched_at, from_expired = await self._open_meteo(cell)
         now = datetime.now(UTC)
-        hours = _hourly_aqi(data.air, now)[:FORECAST_HOURS]
-        start = hours[0].time if hours else now
-        weather = [w for w in data.weather if w.time >= start][:FORECAST_HOURS]
+        ahead = _hourly_aqi(data.air, now)[:hours]
+        start = ahead[0].time if ahead else now
+        weather = [w for w in data.weather if w.time >= start][:hours]
         return Forecast(
             grid_cell=cell.id,
             timezone=data.timezone,
             utc_offset_seconds=data.utc_offset_seconds,
             fetched_at=fetched_at,
             is_stale=from_expired and now - fetched_at > STALE_AFTER,
-            hours=hours,
+            hours=ahead,
             weather=weather,
-            days=advice.day_outlooks(hours, data.utc_offset_seconds),
+            days=advice.day_outlooks(ahead, data.utc_offset_seconds, days=days),
         )
 
     # ---------- Now ----------

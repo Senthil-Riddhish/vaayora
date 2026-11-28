@@ -9,7 +9,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.models.air import Category, NoWindowReason, Source, TimeWindow
-from app.models.family import AgeBand, CommuteMode
+from app.models.family import AgeBand, CommuteMode, Effort, RoutineKind
 
 Day = Literal["today", "tomorrow"]
 Sensitivity = Literal["typical", "raised", "higher"]
@@ -40,6 +40,16 @@ IndoorTip = Literal[
     "avoid_indoor_smoke",  # incense, mosquito coils, frying, candles
 ]
 ImpactOptionCode = Literal["to_metro", "to_bus", "carpool", "walk_or_cycle", "work_from_home"]
+RoutineAction = Literal[
+    "keep",  # low risk: as usual
+    "take_it_easy",  # moderate risk: keep it, go a little easier
+    "move",  # a cleaner time fits (see move_to)
+    "shorten",  # high risk, nothing cleaner today
+    "indoors",  # very high risk, or hard effort on a high-risk day: an indoor option instead
+    "fixed",  # school, office, travel: can't move; mask / travel advice applies
+    "past",  # already over today
+    "unknown",  # no forecast for those hours
+]
 
 
 class HourlyRisk(BaseModel):
@@ -47,6 +57,41 @@ class HourlyRisk(BaseModel):
     aqi: int | None
     category: Category | None
     risk: RiskLevel | None
+
+
+class RoutineAdvice(BaseModel):
+    """One routine item on the plan's day, with what to do about it."""
+
+    kind: RoutineKind
+    start: datetime
+    end: datetime
+    minutes: int
+    effort: Effort
+    risk: RiskLevel | None = Field(description="Worst risk during its usual hours")
+    action: RoutineAction
+    move_to: TimeWindow | None = Field(default=None, description="Only when action is move")
+    move_to_risk: RiskLevel | None = None
+    keep_short: bool = Field(
+        default=False, description="A move into a slot that is still high risk: keep it short too"
+    )
+    travel_mask: MaskAdvice | None = Field(
+        default=None, description="Fixed travel items: the plan's mask advice for the way"
+    )
+
+
+class PurifierAdvice(BaseModel):
+    """Bedroom purifier, from the family's purifier and room size (purifier calculator)."""
+
+    minutes_to_clean: int = Field(description="At least this long; longer if windows leak")
+    rating: Literal["good", "ok", "undersized"]
+
+
+class OutlookDay(BaseModel):
+    date: dt.date
+    max_risk: RiskLevel | None = Field(description="This person's highest daytime risk")
+    max_category: Category | None
+    best_window: TimeWindow | None = Field(description="Not given for the less certain days")
+    less_certain: bool = Field(description="Days 4-5: forecast less reliable, category only")
 
 
 class ExposureEstimate(BaseModel):
@@ -84,6 +129,12 @@ class MemberPlan(BaseModel):
     indoor: list[IndoorTip]
     low_emission_tip: ImpactOptionCode | None
     exposure: ExposureEstimate | None
+    routine: list[RoutineAdvice] = []
+    inhaler_reminder: bool = Field(
+        default=False, description="Reliever inhaler and their risk is moderate or worse"
+    )
+    purifier: PurifierAdvice | None = None
+    outlook: list[OutlookDay] = Field(default=[], description="Only on the single-member plan")
     hourly: list[HourlyRisk] = Field(default=[], description="Only on the single-member plan")
     disclaimer: Literal[True] = True
 

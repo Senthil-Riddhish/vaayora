@@ -712,7 +712,7 @@ Vercel + daily job) — later phases.
 **Milestone**: the whole app works end to end on your laptop in English and Hindi, all
 journeys and axe checks pass in CI, budgets enforced.
 
-### 11f. Phase 7 in detail: personalised family plans (draft 2026-11-28, starts after P6 is merged, awaiting PROCEED)
+### 11f. Phase 7 in detail: personalised family plans (PROCEED 2026-11-28; built on `feat/p7-personalised-plans`)
 
 Decisions (from our discussion; please confirm on approval):
 - **1A** AI explanations are **on by default**; an account setting turns them off.
@@ -810,6 +810,27 @@ and on `DELETE /me` (added to `_delete_health`), with tests.
 **Milestone**: opening Dad's full plan shows advice for his own walk and commute times, a
 timeline of his day, and short explanations, all in English or Hindi, with the plan still
 complete when the AI is off or down.
+
+**As built (differences from the draft above)**
+- Wind and temperature are not sent to the AI: they change every hour and would make the
+  saved explanation expire hourly. The facts carry the air categories and decisions instead.
+- The outlook strip shows the next 4 days (today is the page itself); the forecast fetch is
+  6 days (today + 5) for plans, while the public forecast stays 72 h.
+- "Mark as done" stays on the Impact page; the travel card links there.
+- Consent version is now `2026-11-28.2` (the AI-explanation sentence), so existing accounts
+  see the consent screen once more.
+- The story checks are best effort for wording (banned topics, encouragement on stay-in
+  days); numbers, times, length, language and "a move names the new time" are strict. The AI
+  never mentions the inhaler (the app shows its own line).
+- Review fixes (2026-11-28): travel parts of the day carry the plan's mask advice (never a mask
+  under 6); a move into a still-high slot also says "keep it short" (and counts half the time);
+  the outlook starts after the plan's own day; the bedroom purifier line looks at the whole day
+  and night; today's moves never start in an hour already under way.
+- Stories: the saved key is a keyed HMAC (not a plain hash of health words); a story is saved
+  only if the member, the AI setting and health consent are unchanged since it was started;
+  editing a member's health details removes their saved stories; at most 20 AI story calls per
+  account per day (`story_usage`, migration 0006) and none once Groq's daily quota is 70 % used
+  (the rest stays for chat); the page waits up to 2.5 s for the story so it doesn't jump.
 
 ## 12. Known deviations & risks (please confirm on approval)
 

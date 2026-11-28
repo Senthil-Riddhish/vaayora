@@ -114,7 +114,10 @@ export interface paths {
     post?: never;
     /**
      * Delete Me
-     * @description Delete every stored row for this user, then the login itself.
+     * @description Delete every stored row for this user, then the login itself. Needs a fresh sign-in
+     *     (password entered again within the last 5 minutes). This makes deleting from a device that
+     *     was merely left signed in harder; it is not a hard barrier against someone who can also
+     *     change the password from that session (see README, Supabase settings).
      */
     delete: operations["delete_me_me_delete"];
     options?: never;
@@ -234,6 +237,27 @@ export interface paths {
      * @description One member's plan with the hourly risk (for the chart).
      */
     get: operations["member_plan_plans__member_id__get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/plans/{member_id}/story": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Member Story
+     * @description AI-written explanations of this member's plan (Groq only, anonymised, checked; saved for
+     *     the day). `source` says whether they came from the AI or are off / unavailable.
+     */
+    get: operations["member_story_plans__member_id__story_get"];
     put?: never;
     post?: never;
     delete?: never;
@@ -764,6 +788,22 @@ export interface components {
       lon: number;
     };
     /**
+     * HomePurifier
+     * @description The family's air purifier (optional), for the bedroom advice.
+     */
+    HomePurifier: {
+      /**
+       * Cadr M3H
+       * @description Clean air delivery rate, m³/h
+       */
+      cadr_m3h: number;
+      /**
+       * Room M2
+       * @description Floor area of the room it is in, m²
+       */
+      room_m2: number;
+    };
+    /**
      * HourlyAqi
      * @description Hourly estimate: that hour's concentrations on the CPCB scale (not 24-h averaged).
      */
@@ -864,6 +904,13 @@ export interface components {
       consent: components["schemas"]["Consent"] | null;
       /** Member Count */
       member_count: number;
+      purifier?: components["schemas"]["HomePurifier"] | null;
+      /**
+       * Ai Explanations
+       * @description Show AI-written explanations on plan pages (Groq only)
+       * @default true
+       */
+      ai_explanations: boolean;
       /**
        * Onboarding Complete
        * @description Consent at the current version, a home area and at least one member
@@ -905,6 +952,26 @@ export interface components {
       mask_type: "none" | "cloth" | "surgical" | "n95";
       /** Conditions */
       conditions: ("asthma" | "copd" | "heart" | "pregnant" | "allergies")[];
+      /**
+       * Routine
+       * @default []
+       */
+      routine: components["schemas"]["RoutineItem"][];
+      /**
+       * Sleeps In Purifier Room
+       * @default false
+       */
+      sleeps_in_purifier_room: boolean;
+      /**
+       * Reliever Inhaler
+       * @default false
+       */
+      reliever_inhaler: boolean;
+      /**
+       * Breathless Easily
+       * @default false
+       */
+      breathless_easily: boolean;
       /**
        * Created At
        * Format: date-time
@@ -973,6 +1040,24 @@ export interface components {
       mask_type: "none" | "cloth" | "surgical" | "n95";
       /** Conditions */
       conditions?: ("asthma" | "copd" | "heart" | "pregnant" | "allergies")[];
+      /** Routine */
+      routine?: components["schemas"]["RoutineItem"][];
+      /**
+       * Sleeps In Purifier Room
+       * @default false
+       */
+      sleeps_in_purifier_room: boolean;
+      /**
+       * Reliever Inhaler
+       * @default false
+       */
+      reliever_inhaler: boolean;
+      /**
+       * Breathless Easily
+       * @description Gets breathless on bad days
+       * @default false
+       */
+      breathless_easily: boolean;
     };
     /** MemberPatch */
     MemberPatch: {
@@ -990,6 +1075,14 @@ export interface components {
       mask_type?: ("none" | "cloth" | "surgical" | "n95") | null;
       /** Conditions */
       conditions?: ("asthma" | "copd" | "heart" | "pregnant" | "allergies")[] | null;
+      /** Routine */
+      routine?: components["schemas"]["RoutineItem"][] | null;
+      /** Sleeps In Purifier Room */
+      sleeps_in_purifier_room?: boolean | null;
+      /** Reliever Inhaler */
+      reliever_inhaler?: boolean | null;
+      /** Breathless Easily */
+      breathless_easily?: boolean | null;
     };
     /** MemberPlan */
     MemberPlan: {
@@ -1068,6 +1161,24 @@ export interface components {
         ("to_metro" | "to_bus" | "carpool" | "walk_or_cycle" | "work_from_home") | null;
       exposure: components["schemas"]["ExposureEstimate"] | null;
       /**
+       * Routine
+       * @default []
+       */
+      routine: components["schemas"]["RoutineAdvice"][];
+      /**
+       * Inhaler Reminder
+       * @description Reliever inhaler and their risk is moderate or worse
+       * @default false
+       */
+      inhaler_reminder: boolean;
+      purifier?: components["schemas"]["PurifierAdvice"] | null;
+      /**
+       * Outlook
+       * @description Only on the single-member plan
+       * @default []
+       */
+      outlook: components["schemas"]["OutlookDay"][];
+      /**
        * Hourly
        * @description Only on the single-member plan
        * @default []
@@ -1120,6 +1231,28 @@ export interface components {
       /** Region */
       region?: string | null;
     };
+    /** OutlookDay */
+    OutlookDay: {
+      /**
+       * Date
+       * Format: date
+       */
+      date: string;
+      /**
+       * Max Risk
+       * @description This person's highest daytime risk
+       */
+      max_risk: ("low" | "moderate" | "high" | "very_high") | null;
+      /** Max Category */
+      max_category: ("good" | "satisfactory" | "moderate" | "poor" | "very_poor" | "severe") | null;
+      /** @description Not given for the less certain days */
+      best_window: components["schemas"]["TimeWindow"] | null;
+      /**
+       * Less Certain
+       * @description Days 4-5: forecast less reliable, category only
+       */
+      less_certain: boolean;
+    };
     /**
      * Place
      * @description `GET /geo/search` result.
@@ -1137,6 +1270,30 @@ export interface components {
       lat: number;
       /** Lon */
       lon: number;
+    };
+    /** PlanStory */
+    PlanStory: {
+      /**
+       * Brief
+       * @description At most 2 sentences about the day
+       */
+      brief?: string | null;
+      /**
+       * Routine
+       * @description One line per routine item, in the plan's order (None: use code)
+       * @default []
+       */
+      routine: (string | null)[];
+      /**
+       * Why
+       * @description One sentence per action card
+       * @default {}
+       */
+      why: {
+        [key: string]: string;
+      };
+      /** Next Days */
+      next_days?: string | null;
     };
     /**
      * PlansResponse
@@ -1194,6 +1351,22 @@ export interface components {
       /** Sub Index */
       sub_index: number;
     };
+    /**
+     * PurifierAdvice
+     * @description Bedroom purifier, from the family's purifier and room size (purifier calculator).
+     */
+    PurifierAdvice: {
+      /**
+       * Minutes To Clean
+       * @description At least this long; longer if windows leak
+       */
+      minutes_to_clean: number;
+      /**
+       * Rating
+       * @enum {string}
+       */
+      rating: "good" | "ok" | "undersized";
+    };
     /** PurifierResult */
     PurifierResult: {
       /** Room M2 */
@@ -1237,6 +1410,90 @@ export interface components {
       attribution: string;
     };
     /**
+     * RoutineAdvice
+     * @description One routine item on the plan's day, with what to do about it.
+     */
+    RoutineAdvice: {
+      /**
+       * Kind
+       * @enum {string}
+       */
+      kind: "walk" | "school" | "office" | "travel_out" | "travel_back" | "play" | "exercise";
+      /**
+       * Start
+       * Format: date-time
+       */
+      start: string;
+      /**
+       * End
+       * Format: date-time
+       */
+      end: string;
+      /** Minutes */
+      minutes: number;
+      /**
+       * Effort
+       * @enum {string}
+       */
+      effort: "light" | "moderate" | "hard";
+      /**
+       * Risk
+       * @description Worst risk during its usual hours
+       */
+      risk: ("low" | "moderate" | "high" | "very_high") | null;
+      /**
+       * Action
+       * @enum {string}
+       */
+      action:
+        "keep" | "take_it_easy" | "move" | "shorten" | "indoors" | "fixed" | "past" | "unknown";
+      /** @description Only when action is move */
+      move_to?: components["schemas"]["TimeWindow"] | null;
+      /** Move To Risk */
+      move_to_risk?: ("low" | "moderate" | "high" | "very_high") | null;
+      /**
+       * Keep Short
+       * @description A move into a slot that is still high risk: keep it short too
+       * @default false
+       */
+      keep_short: boolean;
+      /**
+       * Travel Mask
+       * @description Fixed travel items: the plan's mask advice for the way
+       */
+      travel_mask?:
+        | ("none_needed" | "optional" | "n95_advised" | "n95_child_fit" | "not_for_age" | "unknown")
+        | null;
+    };
+    /**
+     * RoutineItem
+     * @description One part of a person's usual day. Times are local, whole hours only (privacy: rounded).
+     */
+    RoutineItem: {
+      /**
+       * Kind
+       * @enum {string}
+       */
+      kind: "walk" | "school" | "office" | "travel_out" | "travel_back" | "play" | "exercise";
+      /**
+       * Start Hour
+       * @description Local hour it usually starts
+       */
+      start_hour: number;
+      /**
+       * Minutes
+       * @description How long it usually takes
+       */
+      minutes: number;
+      /**
+       * Effort
+       * @description How hard they usually breathe
+       * @default moderate
+       * @enum {string}
+       */
+      effort: "light" | "moderate" | "hard";
+    };
+    /**
      * SettingsIn
      * @description Home area: send `lat` + `lon` (optionally with `home_label`) to replace it.
      */
@@ -1249,6 +1506,49 @@ export interface components {
       lat?: number | null;
       /** Lon */
       lon?: number | null;
+      /** @description Set or replace it */
+      purifier?: components["schemas"]["HomePurifier"] | null;
+      /**
+       * Remove Purifier
+       * @default false
+       */
+      remove_purifier: boolean;
+      /** Ai Explanations */
+      ai_explanations?: boolean | null;
+    };
+    /** StoryResponse */
+    StoryResponse: {
+      /**
+       * Day
+       * @enum {string}
+       */
+      day: "today" | "tomorrow";
+      /** Date */
+      date: string | null;
+      /**
+       * Language
+       * @enum {string}
+       */
+      language: "en" | "hi";
+      /**
+       * Source
+       * @description ai: written by AI from Vaayora's data · off: turned off in Settings · unavailable: the AI was busy or its answer failed a check (use the plan's own text)
+       * @enum {string}
+       */
+      source: "ai" | "off" | "unavailable";
+      /**
+       * @default {
+       *       "routine": [],
+       *       "why": {}
+       *     }
+       */
+      story: components["schemas"]["PlanStory"];
+      /**
+       * Disclaimer
+       * @default true
+       * @constant
+       */
+      disclaimer: true;
     };
     /** TimeWindow */
     TimeWindow: {
@@ -1762,6 +2062,42 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["MemberPlanResponse"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  member_story_plans__member_id__story_get: {
+    parameters: {
+      query?: {
+        /** @description today or tomorrow, at the home area */
+        day?: "today" | "tomorrow";
+        /** @description en or hi */
+        language?: "en" | "hi";
+      };
+      header?: never;
+      path: {
+        member_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["StoryResponse"];
         };
       };
       /** @description Validation Error */

@@ -10,8 +10,9 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
 
 # Bump when the consent text shown to users changes; users then see it again.
-# Bump when the privacy notice changes (2026-11-28: today's chat is saved for the day).
-CONSENT_VERSION = "2026-11-28"
+# Bump when the privacy notice changes (2026-11-28: today's chat is saved for the day;
+# 2026-11-28.2: anonymised plan details go to Groq for AI-written explanations).
+CONSENT_VERSION = "2026-11-28.2"
 MAX_MEMBERS = 10
 
 Language = Literal["en", "hi"]
@@ -20,7 +21,11 @@ CommuteMode = Literal["walk", "cycle", "bus", "metro", "car", "two_wheeler", "no
 MaskType = Literal["none", "cloth", "surgical", "n95"]
 Condition = Literal["asthma", "copd", "heart", "pregnant", "allergies"]
 
+RoutineKind = Literal["walk", "school", "office", "travel_out", "travel_back", "play", "exercise"]
+Effort = Literal["light", "moderate", "hard"]
+
 CHILD_BANDS: frozenset[str] = frozenset({"0_5", "6_12"})
+MAX_ROUTINE_ITEMS = 6
 
 Nickname = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=30)]
 PlaceLabel = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
@@ -30,6 +35,25 @@ CommuteMinutes = Annotated[int, Field(ge=0, le=600)]
 
 class Strict(BaseModel):
     model_config = ConfigDict(extra="forbid")
+
+
+class RoutineItem(Strict):
+    """One part of a person's usual day. Times are local, whole hours only (privacy: rounded)."""
+
+    kind: RoutineKind
+    start_hour: int = Field(ge=0, le=23, description="Local hour it usually starts")
+    minutes: int = Field(ge=10, le=600, description="How long it usually takes")
+    effort: Effort = Field(default="moderate", description="How hard they usually breathe")
+
+
+Routine = Annotated[list[RoutineItem], Field(max_length=MAX_ROUTINE_ITEMS)]
+
+
+class HomePurifier(BaseModel):
+    """The family's air purifier (optional), for the bedroom advice."""
+
+    cadr_m3h: float = Field(ge=10, le=3000, description="Clean air delivery rate, m³/h")
+    room_m2: float = Field(ge=3, le=200, description="Floor area of the room it is in, m²")
 
 
 class HomeLocation(BaseModel):
@@ -53,6 +77,10 @@ class Me(BaseModel):
     home: HomeLocation | None
     consent: Consent | None
     member_count: int
+    purifier: HomePurifier | None = None
+    ai_explanations: bool = Field(
+        default=True, description="Show AI-written explanations on plan pages (Groq only)"
+    )
     onboarding_complete: bool = Field(
         description="Consent at the current version, a home area and at least one member"
     )
@@ -70,6 +98,9 @@ class SettingsIn(Strict):
     home_label: PlaceLabel | None = None
     lat: float | None = Field(default=None, ge=-90, le=90)
     lon: float | None = Field(default=None, ge=-180, le=180)
+    purifier: HomePurifier | None = Field(default=None, description="Set or replace it")
+    remove_purifier: bool = False
+    ai_explanations: bool | None = None
 
 
 class MemberBase(Strict):
@@ -82,6 +113,11 @@ class MemberBase(Strict):
     )
     mask_type: MaskType = "none"
     conditions: list[Condition] = Field(default_factory=list, max_length=5)
+    routine: Routine = Field(default_factory=list)
+    sleeps_in_purifier_room: bool = False
+    # Health details (need health consent; encrypted with the conditions).
+    reliever_inhaler: bool = False
+    breathless_easily: bool = Field(default=False, description="Gets breathless on bad days")
 
     @field_validator("conditions")
     @classmethod
@@ -101,6 +137,10 @@ class MemberPatch(Strict):
     outdoor_minutes: OutdoorMinutes | None = None
     mask_type: MaskType | None = None
     conditions: list[Condition] | None = Field(default=None, max_length=5)
+    routine: Routine | None = None
+    sleeps_in_purifier_room: bool | None = None
+    reliever_inhaler: bool | None = None
+    breathless_easily: bool | None = None
 
     @field_validator("conditions")
     @classmethod
@@ -117,4 +157,8 @@ class Member(BaseModel):
     outdoor_minutes: int
     mask_type: MaskType
     conditions: list[Condition]
+    routine: list[RoutineItem] = []
+    sleeps_in_purifier_room: bool = False
+    reliever_inhaler: bool = False
+    breathless_easily: bool = False
     created_at: datetime

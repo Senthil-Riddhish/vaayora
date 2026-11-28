@@ -8,6 +8,7 @@ Rules enforced here (not in the browser):
   * deleting the account removes every row first, then the Supabase login.
 """
 
+import json
 import logging
 import uuid
 from collections.abc import Sequence
@@ -17,6 +18,7 @@ from uuid import UUID
 
 import asyncpg
 import httpx
+from pydantic import ValidationError
 
 from app.compute.grid import from_id, to_cell
 from app.crypto import HealthCipher, HealthStorageUnavailable
@@ -30,10 +32,12 @@ from app.models.family import (
     Consent,
     ConsentIn,
     HomeLocation,
+    HomePurifier,
     Me,
     Member,
     MemberIn,
     MemberPatch,
+    RoutineItem,
     SettingsIn,
 )
 from app.tools import supabase_admin
@@ -60,6 +64,27 @@ class AccountDeleteUnavailable(AppError):
 class IncompleteLocation(AppError):
     status_code = 422
     code = "validation_error"
+
+
+HEALTH_FIELDS: set[str] = {"conditions", "reliever_inhaler", "breathless_easily"}
+
+
+def _routine_json(items: Sequence[RoutineItem]) -> str:
+    """Stored in order of the day."""
+    ordered = sorted(items, key=lambda i: (i.start_hour, i.kind))
+    return json.dumps([i.model_dump() for i in ordered])
+
+
+def _routine(value: Any) -> list[RoutineItem]:
+    """Stored JSON -> items; a damaged entry is skipped rather than breaking the whole plan."""
+    raw = json.loads(value) if isinstance(value, str) else value
+    items: list[RoutineItem] = []
+    for entry in raw if isinstance(raw, list) else []:
+        try:
+            items.append(RoutineItem.model_validate(entry))
+        except ValidationError:
+            logger.warning("skipped a damaged routine entry")
+    return items
 
 
 def _check_conditions(age_band: str, conditions: Sequence[str]) -> None:
@@ -103,12 +128,17 @@ class FamilyService:
             health=row.health_consent_at is not None,
             is_current=row.consent_version == CONSENT_VERSION,
         )
+        purifier = None
+        if row.purifier_cadr_m3h is not None and row.purifier_room_m2 is not None:
+            purifier = HomePurifier(cadr_m3h=row.purifier_cadr_m3h, room_m2=row.purifier_room_m2)
         return Me(
             user_id=user_id,
             language=row.language,  # DB constraint: en or hi
             home=home,
             consent=consent,
             member_count=row.member_count,
+            purifier=purifier,
+            ai_explanations=row.ai_explanations,
             onboarding_complete=consent.is_current and home is not None and row.member_count > 0,
             consent_version=CONSENT_VERSION,
         )
@@ -128,14 +158,25 @@ class FamilyService:
         if body.lat is not None and body.lon is not None:
             # Only the ~11 km grid cell is stored, never the coordinates themselves.
             home = (body.home_label, to_cell(body.lat, body.lon).id)
-        await self.repo.update_settings(user_id, body.language, home)
+        purifier = (body.purifier.cadr_m3h, body.purifier.room_m2) if body.purifier else None
+        await self.repo.update_settings(
+            user_id,
+            body.language,
+            home,
+            purifier=purifier,
+            remove_purifier=body.remove_purifier and purifier is None,
+            ai_explanations=body.ai_explanations,
+        )
         return await self.me(user_id)
 
     # ---- members ------------------------------------------------------------------------
 
     def _to_member(self, row: asyncpg.Record) -> Member:
         enc = row["conditions_enc"]
-        conditions: list[Any] = [] if enc is None else self.cipher.decrypt(row["id"], enc)
+        conditions: list[Any] = []
+        flags: dict[str, bool] = {}
+        if enc is not None:
+            conditions, flags = self.cipher.decrypt_health(row["id"], enc)
         return Member(
             id=row["id"],
             nickname=row["nickname"],
@@ -145,11 +186,21 @@ class FamilyService:
             outdoor_minutes=row["outdoor_minutes"],
             mask_type=row["mask_type"],
             conditions=conditions,
+            routine=_routine(row["routine"]),
+            sleeps_in_purifier_room=row["sleeps_in_purifier_room"],
+            reliever_inhaler=flags.get("reliever_inhaler", False),
+            breathless_easily=flags.get("breathless_easily", False),
             created_at=row["created_at"],
         )
 
-    def _encrypt(self, member_id: UUID, conditions: list[Condition]) -> bytes:
-        return self.cipher.encrypt(member_id, list(conditions))
+    def _health_enc(
+        self, member_id: UUID, conditions: list[Condition], inhaler: bool, breathless: bool
+    ) -> bytes | None:
+        """Ciphertext for the member's health details, or None when there are none."""
+        if not conditions and not inhaler and not breathless:
+            return None
+        flags = {"reliever_inhaler": inhaler, "breathless_easily": breathless}
+        return self.cipher.encrypt(member_id, list(conditions), flags)
 
     async def list_members(self, user_id: UUID) -> list[Member]:
         return [self._to_member(r) for r in await self.repo.list_members(user_id)]
@@ -160,28 +211,42 @@ class FamilyService:
     async def create_member(self, user_id: UUID, body: MemberIn) -> Member:
         _check_conditions(body.age_band, body.conditions)
         member_id = uuid.uuid4()
-        enc = self._encrypt(member_id, body.conditions) if body.conditions else None
-        fields = body.model_dump(exclude={"conditions"})
+        enc = self._health_enc(
+            member_id, body.conditions, body.reliever_inhaler, body.breathless_easily
+        )
+        fields = body.model_dump(exclude=HEALTH_FIELDS)
+        fields["routine"] = _routine_json(body.routine)
         row = await self.repo.create_member(user_id, member_id, fields, enc, MAX_MEMBERS)
         return self._to_member(row)
 
     async def update_member(self, user_id: UUID, member_id: UUID, body: MemberPatch) -> Member:
-        def validate(row: asyncpg.Record) -> None:
+        def prepare(row: asyncpg.Record) -> tuple[bytes | None, bool]:
             current = self._to_member(row)
             age_band = body.age_band or current.age_band
             conditions = current.conditions if body.conditions is None else body.conditions
             _check_conditions(age_band, conditions)
+            touched = (body.conditions, body.reliever_inhaler, body.breathless_easily) != (
+                None,
+                None,
+                None,
+            )
+            if not touched:
+                return None, False
+            inhaler = (
+                current.reliever_inhaler if body.reliever_inhaler is None else body.reliever_inhaler
+            )
+            breathless = (
+                current.breathless_easily
+                if body.breathless_easily is None
+                else body.breathless_easily
+            )
+            enc = self._health_enc(member_id, conditions, inhaler, breathless)
+            return enc, enc is None
 
-        enc = self._encrypt(member_id, body.conditions) if body.conditions else None
-        fields = body.model_dump(exclude={"conditions"}, exclude_none=True)
-        row = await self.repo.update_member(
-            user_id,
-            member_id,
-            fields,
-            enc,
-            clear_conditions=body.conditions == [],
-            validate=validate,
-        )
+        fields = body.model_dump(exclude=HEALTH_FIELDS, exclude_none=True)
+        if body.routine is not None:
+            fields["routine"] = _routine_json(body.routine)
+        row = await self.repo.update_member(user_id, member_id, fields, prepare)
         return self._to_member(row)
 
     async def delete_member(self, user_id: UUID, member_id: UUID) -> None:

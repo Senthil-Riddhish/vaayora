@@ -68,6 +68,12 @@ class QuotaTracker:
                     current.tokens = max(current.tokens, int(row["tokens"]))
         return current
 
+    async def used_share(self, model: str) -> float:
+        """Share of today's request quota already used (0..1), without reserving anything."""
+        limits = self.config.models[model]
+        day = await self._day(model)
+        return day.requests / limits.requests_per_day
+
     async def allow(self, model: str) -> bool:
         """True if one more call fits; reserves the minute slot and the day's request when it
         does (no await between the check and the reservation, so concurrent requests can't

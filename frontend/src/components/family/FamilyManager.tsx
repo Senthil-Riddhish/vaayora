@@ -1,6 +1,7 @@
 import { Plus, Users } from "lucide-react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useSearchParams } from "react-router";
 
 import { ApiError, type Member } from "../../lib/api";
 import { useDeleteMember, useMembers } from "../../lib/family";
@@ -35,6 +36,27 @@ export function FamilyManager({ healthConsent, headingLevel = 2, addVariant = "p
   const focusHeading = useRef(false);
   const Heading = headingLevel === 3 ? "h3" : "h2";
   const childLevel = headingLevel === 3 ? 4 : 3;
+  // Links like "Edit Dad's details" on a plan page open that member's form straight away.
+  const [params, setParams] = useSearchParams();
+  const editId = params.get("edit");
+  const [openedFor, setOpenedFor] = useState<string | null>(null);
+  if (editId && editId !== openedFor && members.data) {
+    // Adjusting state while rendering (React's pattern for state derived from the URL).
+    setOpenedFor(editId);
+    const member = members.data.find((m) => m.id === editId);
+    if (member) setEditing({ mode: "edit", member });
+  }
+  useEffect(() => {
+    if (!editId || openedFor !== editId) return;
+    focusHeading.current = true; // the link that opened the form is on another page
+    setParams(
+      (current) => {
+        current.delete("edit");
+        return current;
+      },
+      { replace: true },
+    );
+  }, [editId, openedFor, setParams]);
   const returnFocus = () => {
     if (!focusHeading.current) return null;
     focusHeading.current = false;

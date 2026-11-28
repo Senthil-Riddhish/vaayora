@@ -58,11 +58,14 @@ class ProfileRow:
     consent_at: Any
     health_consent_at: Any
     member_count: int
+    purifier_cadr_m3h: float | None = None
+    purifier_room_m2: float | None = None
+    ai_explanations: bool = True
 
 
 MEMBER_COLUMNS = (
     "m.id, m.nickname, m.age_band, m.commute_mode, m.commute_minutes, m.outdoor_minutes, "
-    "m.mask_type, "
+    "m.mask_type, m.routine, m.sleeps_in_purifier_room, "
     "m.created_at, h.conditions_enc"
 )
 EDITABLE = (
@@ -72,7 +75,10 @@ EDITABLE = (
     "commute_minutes",
     "outdoor_minutes",
     "mask_type",
+    "routine",  # JSON text (cast to jsonb in SQL)
+    "sleeps_in_purifier_room",
 )
+JSONB_FIELDS = frozenset({"routine"})
 
 
 class FamilyRepo:
@@ -101,6 +107,7 @@ class FamilyRepo:
                 """
                 select p.language, p.home_label, p.home_grid_cell, p.consent_version,
                        p.consent_at, p.health_consent_at,
+                       p.purifier_cadr_m3h, p.purifier_room_m2, p.ai_explanations,
                        (select count(*) from public.members m
                           join public.families f on f.id = m.family_id
                          where f.owner_user_id = p.user_id) as member_count
@@ -146,8 +153,9 @@ class FamilyRepo:
 
     @staticmethod
     async def _delete_health(conn: asyncpg.Connection, user_id: UUID) -> None:
-        # Saved chat can quote health details: it goes with them.
+        # Saved chat and AI plan explanations can quote health details: they go with them.
         await conn.execute("delete from public.chat_messages where user_id = $1", user_id)
+        await conn.execute("delete from public.plan_stories where user_id = $1", user_id)
         await conn.execute(
             """
             delete from public.member_health h using public.members m, public.families f
@@ -157,9 +165,17 @@ class FamilyRepo:
         )
 
     async def update_settings(
-        self, user_id: UUID, language: str | None, home: tuple[str | None, str] | None
+        self,
+        user_id: UUID,
+        language: str | None,
+        home: tuple[str | None, str] | None,
+        *,
+        purifier: tuple[float, float] | None = None,
+        remove_purifier: bool = False,
+        ai_explanations: bool | None = None,
     ) -> None:
-        """`home` is (label or None, grid cell) and replaces both; None leaves them as they are."""
+        """`home` is (label or None, grid cell) and replaces both; None leaves them as they are.
+        `purifier` is (CADR m³/h, room m²) and replaces it; `remove_purifier` clears it."""
         async with self._tx() as conn:
             status = await conn.execute(
                 """
@@ -167,6 +183,11 @@ class FamilyRepo:
                    set language = coalesce($2, language),
                        home_label = case when $5 then $3 else home_label end,
                        home_grid_cell = case when $5 then $4 else home_grid_cell end,
+                       purifier_cadr_m3h = case when $8 then $6
+                                                when $9 then null else purifier_cadr_m3h end,
+                       purifier_room_m2 = case when $8 then $7
+                                               when $9 then null else purifier_room_m2 end,
+                       ai_explanations = coalesce($10, ai_explanations),
                        updated_at = now()
                  where user_id = $1
                 """,
@@ -175,7 +196,15 @@ class FamilyRepo:
                 home[0] if home else None,
                 home[1] if home else None,
                 home is not None,
+                purifier[0] if purifier else None,
+                purifier[1] if purifier else None,
+                purifier is not None,
+                remove_purifier,
+                ai_explanations,
             )
+            if ai_explanations is False:
+                # Turning AI explanations off also removes the ones already saved.
+                await conn.execute("delete from public.plan_stories where user_id = $1", user_id)
         if status.endswith(" 0"):
             raise ConsentRequired("Please agree to the privacy terms first.")
 
@@ -255,8 +284,8 @@ class FamilyRepo:
                 """
                 insert into public.members
                     (id, family_id, nickname, age_band, commute_mode, commute_minutes,
-                     outdoor_minutes, mask_type)
-                values ($1, $2, $3, $4, $5, $6, $7, $8)
+                     outdoor_minutes, mask_type, routine, sleeps_in_purifier_room)
+                values ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10)
                 """,
                 member_id,
                 family_id,
@@ -279,21 +308,24 @@ class FamilyRepo:
         user_id: UUID,
         member_id: UUID,
         fields: dict[str, Any],
-        conditions_enc: bytes | None,
-        clear_conditions: bool,
-        validate: Callable[[asyncpg.Record], None],
+        prepare: Callable[[asyncpg.Record], tuple[bytes | None, bool]],
     ) -> asyncpg.Record:
-        """`conditions_enc` replaces health data; `clear_conditions` removes it. `validate` sees
-        the current row under the family lock, so concurrent edits can't combine into an
-        invalid member."""
+        """`prepare` sees the current row under the family lock (so concurrent edits can't
+        combine into an invalid member), validates the change and returns the health details
+        to store: (ciphertext that replaces them or None, whether to remove them)."""
         async with self._tx() as conn:
             _, health = await self._family_for_update(conn, user_id)
-            validate(await self._fetch_member(conn, user_id, member_id))
+            conditions_enc, clear_conditions = prepare(
+                await self._fetch_member(conn, user_id, member_id)
+            )
             if conditions_enc is not None and not health:
                 raise HealthConsentRequired("Health details need your consent first.")
             updates = {k: v for k, v in fields.items() if k in EDITABLE}
             if updates:
-                assignments = ", ".join(f"{name} = ${i}" for i, name in enumerate(updates, 2))
+                assignments = ", ".join(
+                    f"{name} = ${i}::jsonb" if name in JSONB_FIELDS else f"{name} = ${i}"
+                    for i, name in enumerate(updates, 2)
+                )
                 await conn.execute(
                     f"update public.members set {assignments}, updated_at = now() "  # noqa: S608
                     f"where id = $1",
@@ -313,6 +345,15 @@ class FamilyRepo:
             elif clear_conditions:
                 await conn.execute(
                     "delete from public.member_health where member_id = $1", member_id
+                )
+            if conditions_enc is not None or clear_conditions:
+                # Saved AI explanations may mention the old health details: they go, and the
+                # version bump stops a story being written right now from being saved.
+                await conn.execute(
+                    "delete from public.plan_stories where member_id = $1", member_id
+                )
+                await conn.execute(
+                    "update public.members set updated_at = now() where id = $1", member_id
                 )
             return await self._fetch_member(conn, user_id, member_id)
 
@@ -338,6 +379,7 @@ class FamilyRepo:
         """Remove every row belonging to the user (members, health and actions cascade from
         families; saved chat is removed explicitly)."""
         async with self._tx() as conn:
+            await conn.execute("delete from public.plan_stories where user_id = $1", user_id)
             await conn.execute("delete from public.families where owner_user_id = $1", user_id)
             await conn.execute("delete from public.profiles where user_id = $1", user_id)
             await conn.execute("delete from public.chat_messages where user_id = $1", user_id)

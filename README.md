@@ -29,7 +29,8 @@ Supabase Auth        Supabase Postgres (family, encrypted health fields, cache,
 Four rules shape the code:
 
 1. **Code computes, the AI only words the answer.** AQI, risk, exposure, impact and purifier
-   times come from Python in `backend/app/compute/`. Family plans use no AI at all.
+   times come from Python in `backend/app/compute/`. Every decision in a family plan comes from
+   code; the optional AI explanations on the plan page only put those decisions into words.
 2. **At most 2 AI calls per chat message**; common questions use none. When every AI provider
    is down, chat answers from fixed templates.
 3. **Health data goes to Groq only**, after names, ages and locations are anonymised. It is
@@ -105,7 +106,8 @@ of the above, plus a gitleaks secret scan, on every pull request.
 | `GET /aqi/current`, `GET /aqi/forecast` | AQI now and the hourly forecast for a grid cell |
 | `GET /me`, `PUT /me/consent`, `PUT /me/settings`, `DELETE /me` | Account, consent, settings, delete everything (asks for the password again) |
 | `GET/POST /members`, `GET/PATCH/DELETE /members/{id}` | Family members |
-| `GET /plans`, `GET /plans/{member_id}` | Daily plans, today or tomorrow |
+| `GET /plans`, `GET /plans/{member_id}` | Daily plans, today or tomorrow (the full plan adds the usual day, 5-day outlook and hourly risk) |
+| `GET /plans/{member_id}/story` | AI-written explanations of one plan (Groq only, anonymised, checked, saved for the day) |
 | `GET /impact/options`, `POST /impact/actions`, `GET /impact/summary`, `GET /purifier` | Low-emission options, savings, purifier time |
 | `POST /chat`, `GET/DELETE /chat/history` | Chat and today's history |
 

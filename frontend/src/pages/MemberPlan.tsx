@@ -1,28 +1,30 @@
 import { ArrowLeft, ChartColumn, Table2 } from "lucide-react";
-import { Suspense, lazy, useState, type ReactNode } from "react";
+import { Suspense, lazy, useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useParams } from "react-router";
 
 import { SignedInOnly } from "../components/layout/SignedInOnly";
+import { ActionCards } from "../components/plan/ActionCards";
+import { DayTimeline } from "../components/plan/DayTimeline";
 import { Disclaimer } from "../components/plan/Disclaimer";
-import { RISK_SHADE, RiskBadge } from "../components/plan/RiskBadge";
-import { ButtonLink } from "../components/ui/Button";
+import { ExposureBars } from "../components/plan/ExposureBars";
+import { MemberSwitcher } from "../components/plan/MemberSwitcher";
+import { OutlookStrip } from "../components/plan/OutlookStrip";
+import { PlanSummary } from "../components/plan/PlanSummary";
+import { RISK_SHADE } from "../components/plan/RiskBadge";
 import { ErrorState } from "../components/ui/ErrorState";
 import { SegmentedToggle } from "../components/ui/SegmentedToggle";
-import {
-  ApiError,
-  type MemberPlan as Plan,
-  type MemberPlanResponse,
-  type PlanDay,
-  type RiskLevel,
-} from "../lib/api";
+import { currentLanguage } from "../i18n";
+import { ApiError, type MemberPlanResponse, type PlanDay, type RiskLevel } from "../lib/api";
+import { useMe, useMembers } from "../lib/family";
 import { formatHour, formatNumber } from "../lib/format";
-import { useMemberPlan } from "../lib/plans";
+import { useMemberPlan, useMemberStory } from "../lib/plans";
 import { useDocumentTitle } from "../lib/useDocumentTitle";
 
 const RiskChart = lazy(() => import("../components/plan/RiskChart"));
 
 const LEVELS: RiskLevel[] = ["low", "moderate", "high", "very_high"];
+const STORY_WAIT_MS = 2500;
 
 function Section({ id, title, children }: { id: string; title: string; children: ReactNode }) {
   return (
@@ -32,98 +34,6 @@ function Section({ id, title, children }: { id: string; title: string; children:
       </h2>
       {children}
     </section>
-  );
-}
-
-function BulletList({ items }: { items: string[] }) {
-  return (
-    <ul className="mt-4 flex max-w-[70ch] list-disc flex-col gap-2 pl-5 text-body-md text-body">
-      {items.map((item) => (
-        <li key={item}>{item}</li>
-      ))}
-    </ul>
-  );
-}
-
-function Advice({ plan, tz }: { plan: Plan; tz: string }) {
-  const { t } = useTranslation();
-  const time = (iso: string) => formatHour(iso, tz);
-  const best = plan.best_window;
-  const peak = plan.peak_window;
-
-  const items: string[] = [];
-  if (plan.outdoor) {
-    items.push(
-      plan.outdoor_scope === "best_window"
-        ? t(`outdoorWindow.${plan.outdoor}`)
-        : t(`outdoor.${plan.outdoor}`),
-    );
-  }
-  items.push(
-    best
-      ? t("plans.bestTime", { start: time(best.start), end: time(best.end) })
-      : plan.no_window_reason === "past"
-        ? t("plans.noWindowPast")
-        : t("plans.noWindowData"),
-  );
-  items.push(t(`maskAdvice.${plan.mask}`));
-  if (plan.mask_caution) items.push(t("maskAdvice.caution"));
-  if (plan.mask_upgrade) items.push(t("maskAdvice.upgrade"));
-  for (const note of plan.notes) items.push(t(`note.${note}`));
-  if (peak)
-    items.push(t("memberPlan.peakWindow", { start: time(peak.start), end: time(peak.end) }));
-
-  const indoor = plan.indoor.flatMap((tip) => {
-    if (tip === "windows_closed_peak") {
-      return peak
-        ? [t("indoor.windows_closed_peak", { start: time(peak.start), end: time(peak.end) })]
-        : [t("indoor.windows_closed")];
-    }
-    if (tip === "air_out_in_best_window") {
-      return best
-        ? [t("indoor.air_out_in_best_window", { start: time(best.start), end: time(best.end) })]
-        : [];
-    }
-    return [t(`indoor.${tip}`)];
-  });
-
-  const exposure = plan.exposure;
-  return (
-    <>
-      <Section id="plan-todo" title={t("memberPlan.whatToDo")}>
-        <BulletList items={items} />
-      </Section>
-      {indoor.length ? (
-        <Section id="plan-home" title={t("memberPlan.atHome")}>
-          <BulletList items={indoor} />
-        </Section>
-      ) : null}
-      {plan.low_emission_tip ? (
-        <Section id="plan-travel" title={t("memberPlan.gettingAround")}>
-          <p className="mt-4 text-body-md text-body">
-            {t("memberPlan.lowEmission", { option: t(`option.${plan.low_emission_tip}`) })}
-          </p>
-          <ButtonLink to="/impact" variant="secondary" size="sm" className="mt-4">
-            {t("memberPlan.seeImpact")}
-          </ButtonLink>
-        </Section>
-      ) : null}
-      <Section id="plan-exposure" title={t("memberPlan.exposureTitle")}>
-        <p className="mt-4 max-w-[70ch] text-body-md text-body">
-          {!exposure
-            ? t("memberPlan.exposureNone")
-            : exposure.avoided_pct === 0
-              ? t("memberPlan.exposureZero")
-              : t("memberPlan.exposure", {
-                  pct: formatNumber(exposure.avoided_pct),
-                  ug: formatNumber(exposure.avoided_ug),
-                })}
-        </p>
-        {exposure ? (
-          <p className="mt-2 text-caption-sm text-muted">{t("memberPlan.exposureNote")}</p>
-        ) : null}
-      </Section>
-    </>
   );
 }
 
@@ -262,13 +172,42 @@ function Hourly({ data, day }: { data: MemberPlanResponse; day: PlanDay }) {
 function PlanContent({ memberId, day }: { memberId: string; day: PlanDay }) {
   const { t } = useTranslation();
   const query = useMemberPlan(memberId, day);
+  const members = useMembers();
+  const me = useMe();
+  const language = currentLanguage();
+  const aiOn = me.data?.ai_explanations ?? false;
+  const story = useMemberStory(memberId, day, language, Boolean(query.data) && aiOn);
+  const storyData = story.data?.source === "ai" ? story.data.story : null;
+  // Wait up to STORY_WAIT_MS for the explanation so the page doesn't shift when it arrives;
+  // after that the plan shows on its own and the explanation fills in if it comes.
+  const waitKey = `${memberId}|${day}|${language}`;
+  const [waitedFor, setWaitedFor] = useState<string | null>(null);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setWaitedFor(waitKey), STORY_WAIT_MS);
+    return () => window.clearTimeout(timer);
+  }, [waitKey]);
+  const waited = waitedFor === waitKey;
+  const waitingForStory = aiOn && story.isFetching && !story.data && !waited;
+  const status = story.isFetching
+    ? t("memberPlan.storyLoading")
+    : storyData
+      ? t("memberPlan.storyDone")
+      : "";
+  const statusRegion = (
+    <p role="status" className="sr-only">
+      {status}
+    </p>
+  );
 
-  if (query.isPending) {
+  if (query.isPending || waitingForStory) {
     return (
-      <div aria-hidden="true" className="flex flex-col gap-6">
-        <div className="h-48 rounded-md bg-surface-soft motion-safe:animate-pulse" />
-        <div className="h-72 rounded-md bg-surface-soft motion-safe:animate-pulse" />
-      </div>
+      <>
+        {statusRegion}
+        <div aria-hidden="true" className="flex flex-col gap-6">
+          <div className="h-48 rounded-md bg-surface-soft motion-safe:animate-pulse" />
+          <div className="h-72 rounded-md bg-surface-soft motion-safe:animate-pulse" />
+        </div>
+      </>
     );
   }
   if (query.isError) {
@@ -280,15 +219,29 @@ function PlanContent({ memberId, day }: { memberId: string; day: PlanDay }) {
       <ErrorState error={query.error} onRetry={() => void query.refetch()} />
     );
   }
+  const { plan, timezone: tz } = query.data;
+  const member = members.data?.find((m) => m.id === memberId);
   return (
     // While another day loads, the previous plan stays (no layout jump) and is marked busy.
     <div className="flex flex-col gap-8" aria-busy={query.isPlaceholderData || undefined}>
-      <div>
-        <RiskBadge risk={query.data.plan.max_risk} />
-      </div>
-      <Advice plan={query.data.plan} tz={query.data.timezone} />
+      {statusRegion}
+      <PlanSummary plan={plan} member={member} day={day} timeZone={tz} story={storyData} />
+      <DayTimeline plan={plan} timeZone={tz} story={storyData} />
+      <ActionCards plan={plan} timeZone={tz} story={storyData} />
+      <ExposureBars plan={plan} />
+      <OutlookStrip plan={plan} timeZone={tz} story={storyData} />
       <Hourly data={query.data} day={day} />
       <Disclaimer />
+    </div>
+  );
+}
+
+function Switcher({ memberId }: { memberId: string }) {
+  const members = useMembers();
+  if (!members.data) return null;
+  return (
+    <div className="mb-6">
+      <MemberSwitcher members={members.data} currentId={memberId} />
     </div>
   );
 }
@@ -318,6 +271,7 @@ export default function MemberPlan() {
         {t("memberPlan.back")}
       </Link>
       <SignedInOnly message={t("signInPrompt.family")}>
+        <Switcher memberId={memberId} />
         <div className="mb-8">
           <SegmentedToggle
             label={t("memberPlan.dayLabel")}
