@@ -146,6 +146,8 @@ class FamilyRepo:
 
     @staticmethod
     async def _delete_health(conn: asyncpg.Connection, user_id: UUID) -> None:
+        # Saved chat can quote health details: it goes with them.
+        await conn.execute("delete from public.chat_messages where user_id = $1", user_id)
         await conn.execute(
             """
             delete from public.member_health h using public.members m, public.families f
@@ -324,13 +326,18 @@ class FamilyRepo:
                 user_id,
                 member_id,
             )
+            if not status.endswith(" 0"):
+                # Saved chat may mention the removed person: today's chat goes too.
+                await conn.execute("delete from public.chat_messages where user_id = $1", user_id)
         if status.endswith(" 0"):
             raise MemberNotFound("This family member was not found.")
 
     # ---- account ------------------------------------------------------------------------
 
     async def delete_all(self, user_id: UUID) -> None:
-        """Remove every row belonging to the user (members and health cascade from families)."""
+        """Remove every row belonging to the user (members, health and actions cascade from
+        families; saved chat is removed explicitly)."""
         async with self._tx() as conn:
             await conn.execute("delete from public.families where owner_user_id = $1", user_id)
             await conn.execute("delete from public.profiles where user_id = $1", user_id)
+            await conn.execute("delete from public.chat_messages where user_id = $1", user_id)

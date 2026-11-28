@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import pytest
 from pydantic import ValidationError
 
@@ -52,3 +54,15 @@ def test_supabase_url_keeps_only_the_project_base(raw: str) -> None:
 
 def test_blank_supabase_url_is_unset() -> None:
     assert make(supabase_url=" / ").supabase_url is None
+
+
+def test_settings_file_wins_over_stale_shell_values(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    settings_file = tmp_path / "settings.txt"
+    settings_file.write_text("SUPABASE_URL=https://right.supabase.co\n", encoding="utf-8")
+    monkeypatch.setenv("SUPABASE_URL", "https://stale.supabase.co")
+    monkeypatch.setenv("APP_ENV", "test")  # not in the file: the environment still applies
+    settings = Settings(_env_file=settings_file)  # type: ignore[call-arg]
+    assert settings.supabase_url == "https://right.supabase.co"
+    assert settings.app_env == "test"

@@ -853,6 +853,124 @@
           }
         }
       }
+    },
+    "/chat": {
+      "post": {
+        "tags": ["chat"],
+        "summary": "Chat",
+        "operationId": "chat_chat_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChatIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/chat/history": {
+      "get": {
+        "tags": ["chat"],
+        "summary": "History Today",
+        "description": "Today's saved chat; earlier days are deleted on the way.",
+        "operationId": "history_today_chat_history_get",
+        "parameters": [
+          {
+            "name": "local_date",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "description": "The user's local date",
+              "title": "Local Date"
+            },
+            "description": "The user's local date"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatHistoryOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": ["chat"],
+        "summary": "Clear History",
+        "description": "\"Clear chat\": deletes today's saved messages.",
+        "operationId": "clear_history_chat_history_delete",
+        "parameters": [
+          {
+            "name": "local_date",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "description": "The user's local date",
+              "title": "Local Date"
+            },
+            "description": "The user's local date"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1008,6 +1126,348 @@
         ],
         "title": "AqiReading",
         "description": "`GET /aqi/current`: Indian AQI now, with provenance."
+      },
+      "ChartPoint": {
+        "properties": {
+          "time": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Time"
+          },
+          "aqi": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aqi"
+          },
+          "category": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": ["good", "satisfactory", "moderate", "poor", "very_poor", "severe"]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category"
+          },
+          "risk": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": ["low", "moderate", "high", "very_high"]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Risk"
+          }
+        },
+        "type": "object",
+        "required": ["time", "aqi", "category"],
+        "title": "ChartPoint"
+      },
+      "ChatChart": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": ["aqi", "risk"],
+            "title": "Kind"
+          },
+          "timezone": {
+            "type": "string",
+            "title": "Timezone"
+          },
+          "points": {
+            "items": {
+              "$ref": "#/components/schemas/ChartPoint"
+            },
+            "type": "array",
+            "title": "Points"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          }
+        },
+        "type": "object",
+        "required": ["kind", "timezone", "points", "title"],
+        "title": "ChatChart",
+        "description": "Built by code from the forecast or the member's plan; never by the AI."
+      },
+      "ChatHistoryMessage": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "role": {
+            "type": "string",
+            "enum": ["user", "assistant"],
+            "title": "Role"
+          },
+          "language": {
+            "type": "string",
+            "enum": ["en", "hi"],
+            "title": "Language"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "answer": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ChatOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": ["id", "role", "language", "text", "created_at"],
+        "title": "ChatHistoryMessage"
+      },
+      "ChatHistoryOut": {
+        "properties": {
+          "local_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Local Date"
+          },
+          "messages": {
+            "items": {
+              "$ref": "#/components/schemas/ChatHistoryMessage"
+            },
+            "type": "array",
+            "title": "Messages"
+          }
+        },
+        "type": "object",
+        "required": ["local_date", "messages"],
+        "title": "ChatHistoryOut",
+        "description": "Today's saved chat (deleted automatically once the date changes)."
+      },
+      "ChatIn": {
+        "properties": {
+          "message": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Message"
+          },
+          "history": {
+            "items": {
+              "$ref": "#/components/schemas/ChatTurn"
+            },
+            "type": "array",
+            "maxItems": 4,
+            "title": "History",
+            "default": []
+          },
+          "language": {
+            "type": "string",
+            "enum": ["en", "hi"],
+            "title": "Language",
+            "default": "en"
+          },
+          "lat": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 90.0,
+                "minimum": -90.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lat"
+          },
+          "lon": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 180.0,
+                "minimum": -180.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lon"
+          },
+          "local_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Local Date",
+            "description": "The user's local date; signed-in chats are saved for it"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": ["message"],
+        "title": "ChatIn"
+      },
+      "ChatOut": {
+        "properties": {
+          "reply": {
+            "type": "string",
+            "title": "Reply"
+          },
+          "intent": {
+            "type": "string",
+            "enum": [
+              "aqi_now",
+              "forecast",
+              "activity_timing",
+              "mask_advice",
+              "school_office",
+              "indoor_tips",
+              "impact_choice",
+              "health_concern",
+              "member_info",
+              "explain_why",
+              "purifier",
+              "greeting",
+              "general",
+              "out_of_scope"
+            ],
+            "title": "Intent"
+          },
+          "mode": {
+            "type": "string",
+            "enum": ["fast", "ai", "template"],
+            "title": "Mode",
+            "description": "fast: no AI · ai: worded by an AI from code facts · template"
+          },
+          "language": {
+            "type": "string",
+            "enum": ["en", "hi"],
+            "title": "Language"
+          },
+          "facts": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Facts",
+            "description": "The verified facts the reply is based on"
+          },
+          "chart": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ChatChart"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/ChatSource"
+            },
+            "type": "array",
+            "title": "Sources",
+            "default": []
+          },
+          "disclaimer": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Disclaimer"
+          },
+          "sign_in_required": {
+            "type": "boolean",
+            "title": "Sign In Required",
+            "default": false
+          },
+          "saved": {
+            "type": "boolean",
+            "title": "Saved",
+            "description": "Saved to today's chat history",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": ["reply", "intent", "mode", "language", "facts"],
+        "title": "ChatOut"
+      },
+      "ChatSource": {
+        "properties": {
+          "source": {
+            "type": "string",
+            "enum": ["openaq", "open_meteo"],
+            "title": "Source"
+          },
+          "observed_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Observed At"
+          },
+          "is_stale": {
+            "type": "boolean",
+            "title": "Is Stale"
+          },
+          "station_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Station Name"
+          }
+        },
+        "type": "object",
+        "required": ["source", "observed_at", "is_stale"],
+        "title": "ChatSource"
+      },
+      "ChatTurn": {
+        "properties": {
+          "role": {
+            "type": "string",
+            "enum": ["user", "assistant"],
+            "title": "Role"
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 1000,
+            "title": "Text"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": ["role", "text"],
+        "title": "ChatTurn"
       },
       "Consent": {
         "properties": {

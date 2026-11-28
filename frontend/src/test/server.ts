@@ -5,8 +5,9 @@ import { API_BASE_URL } from "../lib/api";
 import { PLACES, makeForecast, makeReading } from "./airFixtures";
 import { familyHandlers, resetFamilyStore } from "./familyFixtures";
 import { planHandlers, resetPlanStore } from "./planFixtures";
+import { chatHandlers, resetChatStore } from "./chatFixtures";
 
-export { resetFamilyStore, resetPlanStore };
+export { resetChatStore, resetFamilyStore, resetPlanStore };
 
 /** Default happy-path API; tests override per case with `server.use(...)`. */
 export const handlers = [
@@ -26,6 +27,7 @@ export const handlers = [
   ),
   ...familyHandlers,
   ...planHandlers,
+  ...chatHandlers,
 ];
 
 export const server = setupServer(...handlers);

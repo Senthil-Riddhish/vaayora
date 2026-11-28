@@ -9,6 +9,7 @@ left-hand ones can be forged by the client. With 0 hops the socket peer is used.
 uvicorn with --forwarded-allow-ips='*' (it trusts the forgeable leftmost entry).
 """
 
+import ipaddress
 import time
 from collections import OrderedDict, deque
 from collections.abc import Callable
@@ -68,13 +69,24 @@ class RateLimiter:
             raise RateLimited("Too many requests. Please wait a moment and try again.")
 
 
+def _network(address: str) -> str:
+    """IPv6 clients are limited per /64 (one home or phone usually owns a whole /64)."""
+    try:
+        ip = ipaddress.ip_address(address)
+    except ValueError:
+        return address
+    if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is None:
+        return str(ipaddress.ip_network(f"{ip}/64", strict=False))
+    return str(ip.ipv4_mapped or ip) if isinstance(ip, ipaddress.IPv6Address) else str(ip)
+
+
 def client_id(request: Request, trusted_proxy_hops: int) -> str:
     if trusted_proxy_hops > 0:
         forwarded = request.headers.get("x-forwarded-for", "")
         parts = [p.strip() for p in forwarded.split(",") if p.strip()]
         if len(parts) >= trusted_proxy_hops:
-            return parts[-trusted_proxy_hops]
-    return request.client.host if request.client else "unknown"
+            return _network(parts[-trusted_proxy_hops])
+    return _network(request.client.host) if request.client else "unknown"
 
 
 def rate_limit(name: str) -> Callable[[Request], None]:

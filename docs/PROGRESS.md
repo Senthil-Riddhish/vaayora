@@ -5,9 +5,9 @@ Phase details and exit criteria: `docs/WORKFLOW.md` §3.
 
 ## Status
 
-- **Current phase:** 4 — Plans & impact (PR open, waiting for CI + merge)
+- **Current phase:** 5 — AI chat (PR open, waiting for CI + merge)
 - **Side task done:** GPS place name ("Near <town>"), PR #5 merged
-- **Next task:** merge P4 PR → present the Phase 5 plan (AI chat) and wait for PROCEED
+- **Next task:** merge P5 PR → present the Phase 6 plan (hardening) and wait for PROCEED
 
 ## Phases
 
@@ -81,7 +81,7 @@ Phase details and exit criteria: `docs/WORKFLOW.md` §3.
         broke login checks; settings now keep only the project base URL (+ tests). Tip: start
         uvicorn in a fresh terminal: exported shell variables override the settings file
   - [x] User OK → commit + PR
-- [ ] **4. Compute** — risk, exposure, impact, purifier
+- [x] **4. Compute** — risk, exposure, impact, purifier (PR #6)
   - [x] `compute/factors.py`: every number with its source (EPA EFH 2011 breathing rates,
         Cherrie 2018 / van der Sande 2008 mask fit, India GHG Program road 2015 + rail
         CO₂ factors, AHAM purifier model); assumptions marked
@@ -108,8 +108,52 @@ Phase details and exit criteria: `docs/WORKFLOW.md` §3.
         legend instead of clipped axis words, previous plan kept while another day loads,
         shared SegmentedToggle, calculator resets stale results, Hindi load failure → English
   - [x] Tests: backend 301 (99 %), frontend 156; initial JS 196.4 KiB gzip (≈ 201 kB)
-  - [x] User check with a real account (OK) → commit + PR
+  - [x] User check with a real account (OK) → commit + PR #6, merged
 - [ ] **5. LLM gateway** — providers.yaml, quota, circuit breaker, privacy filter, templates
+  - [x] `llm/`: providers.yaml (ids checked against live model lists), own httpx client,
+        quota guard (memory + Supabase `llm_usage`), circuit breaker, privacy filter
+        (names → member A, ages → bands, coordinates/PIN/phone/e-mail removed), gateway
+        (health → Groq only, ≤ 2 attempts per message)
+  - [x] `orchestrator/`: keywords (en/hi/Hinglish fast path), router (JSON, retry once),
+        executor (Phase 2-4 compute), formatter (facts, chart, sources), templates (en + hi
+        from the frontend's wording via scripts/sync_chat_text.py), number guard, responder
+  - [x] `POST /chat`: optional login, guests 10/h per IP (air only; family → sign-in reply),
+        users 30/h; message text never logged; no server-side chat history
+  - [x] Migration `0004_llm_usage.sql` (counts only, backend-only) applied to Supabase; verified:
+        no API-role access on any table, RLS on everywhere, family data unchanged
+  - [x] Frontend `/chat`: thread in a live region, composer, suggestions, chart + table,
+        sources, disclaimer, offline-answer note; en + hi; initial JS 196.8 KiB
+  - [x] Domain + a11y reviews and fixes: Gemini/OpenRouter never get the user's words or history
+        (code-written question + facts only; without it they are skipped), wide en/hi/Hinglish
+        health list with Devanagari word boundaries (दिल्ली, अगले, निकल, आजकल, गुजरात no
+        longer misfire), guests who mention a condition get the sensitive profile, required
+        lines (mask caution, stale data, general-advice scope) added by code if the AI drops
+        them, stricter number guard (no free 6/10/60; am/pm must match a real hour), facts for
+        "this evening" etc., honest "why" wording, no doubled doctor line; chat UI: question
+        kept while an answer loads, focus after clear, only the reply is announced, error
+        announced, per-message lang, Safari IME Enter, input contrast, Try again, hourly
+        limit wording, chart labels and fallback heights
+  - [x] Security review (no blockers; confirmed no user words, history or family data reach
+        Gemini/OpenRouter) + fixes: number guard checks whole times, 112 only as the emergency
+        number, number words rejected; names caught with "ji"/digits/Hindi letters; short
+        coordinate pairs and address phrases removed; guests share at most 200 AI calls a day;
+        IPv6 limited per /64; quota reserved before the call; one label per member id
+  - [x] User testing fixes: the database settings file now wins over stale values exported in
+        a terminal; naming a family member ("Do u know Sanju?") answers with their saved
+        profile + today's headline (`member_info`, Groq only); the "AI service was busy" note
+        shows only when an AI answer was tried and failed
+  - [x] Today's chat history (§11d): signed-in chat saved encrypted in `chat_messages`
+        (0005, applied to Supabase and verified locked down), earlier days deleted on every request + hourly 48 h clean-up,
+        200 messages/day cap, only with current consent; GET/DELETE /chat/history; guests in
+        tab storage only; consent version 2026-11-28 (privacy notice: today's chat is kept)
+  - [x] History reviews (security: no blockers; a11y: no high) + fixes: health conditions never
+        copied into saved answers; health off / member removed deletes saved chat; Clear removes
+        all dates; reads never return > 48 h; start-up purge; damaged rows skipped; question and
+        answer keep their order; restored chat not announced or scrolled to; nothing sent while
+        sign-in is checked; load error with Try again; answers that arrive after leaving the page
+        still saved, after a sign-in/out dropped; guest chat cleared on sign-in (reload keeps it)
+  - [x] Tests: backend 456 (98 %), frontend 174; initial JS 197.7 KiB
+  - [x] User check with a real account (OK) → commit + PR
 - [ ] **6. Orchestrator** — `POST /chat`, ≤ 2 LLM calls, keyword fast path
 - [ ] **7. Frontend features** — dashboard, family, daily plan, chat, impact cards (en + hi)
 - [ ] **8. RAG** — WHO / CPCB / GRAP / mask & purifier guides
@@ -121,8 +165,12 @@ Phase details and exit criteria: `docs/WORKFLOW.md` §3.
 - Initial JS is 196.4 KiB gzip (≈ 201 kB decimal) after Hindi went on demand. The budget unit
   is KiB by our measure; pin it in WORKFLOW.md and add a CI size check, and trim before P7
   (lazy-load the Supabase auth client from the entry chunk).
-- **P5 (chat):** a plan's `sensitivity`, `max_risk` and hourly risk are health-derived; the
-  orchestrator may send them only through `llm/privacy.py` to Groq (add a privacy test).
+- **P10:** the daily GitHub job must also call the chat clean-up (delete chat_messages older
+  than 48 h) so it runs even when nobody uses chat. Consider per-purpose keys (HKDF from
+  HEALTH_DATA_ENCRYPTION_KEY for "health" / "chat") to rotate them separately.
+- Chat: for signed-in users' air-only questions, Gemini/OpenRouter may receive the home grid
+  cell's AQI (a weak hint of the area, grid-cell level as allowed). Make signed-in chat
+  Groq-only if stricter handling is wanted. Bump `tzdata` when convenient.
 - "Done today" accepts the browser date ±1 day of UTC, so one option could be logged on
   three dates; fine for a personal total, revisit before any community totals.
 
@@ -148,6 +196,16 @@ Phase details and exit criteria: `docs/WORKFLOW.md` §3.
 ## Decisions log
 
 Short notes here; longer reasoning in `docs/decisions/NNNN-title.md`.
+
+- 2026-11-28 — P5: own small httpx client instead of LiteLLM (user choice); CLAUDE.md updated.
+- 2026-11-28 — P5: the AI router runs only when keywords can't classify a question, so most
+  messages make one AI call and the answer keeps a spare attempt for the backup provider
+  (2 attempts at most, counting failures).
+- 2026-11-28 — P5: answers use Groq `qwen/qwen3.8-27b` (vs `openai/gpt-oss-120b`: both kept
+  to the facts; Qwen ~2-3x faster, more natural Hindi, kept "member A" labels). Router stays
+  `openai/gpt-oss-20b` (JSON mode).
+- 2026-11-28 — P5: any answer that uses a family member's plan or travel is treated as health
+  data (Groq only), since risk levels can reveal conditions.
 
 - 2026-11-28 — P4: impact cards show CO₂ only. Tailpipe PM2.5 per km varies widely across
   sources and emission standards, so no smoke-saved number is shown rather than an unsourced

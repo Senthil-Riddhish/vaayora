@@ -316,6 +316,47 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/chat": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Chat */
+    post: operations["chat_chat_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/chat/history": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * History Today
+     * @description Today's saved chat; earlier days are deleted on the way.
+     */
+    get: operations["history_today_chat_history_get"];
+    put?: never;
+    post?: never;
+    /**
+     * Clear History
+     * @description "Clear chat": deletes today's saved messages.
+     */
+    delete: operations["clear_history_chat_history_delete"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -407,6 +448,189 @@ export interface components {
        * @default []
        */
       why_today: "poor_ventilation"[];
+    };
+    /** ChartPoint */
+    ChartPoint: {
+      /**
+       * Time
+       * Format: date-time
+       */
+      time: string;
+      /** Aqi */
+      aqi: number | null;
+      /** Category */
+      category: ("good" | "satisfactory" | "moderate" | "poor" | "very_poor" | "severe") | null;
+      /** Risk */
+      risk?: ("low" | "moderate" | "high" | "very_high") | null;
+    };
+    /**
+     * ChatChart
+     * @description Built by code from the forecast or the member's plan; never by the AI.
+     */
+    ChatChart: {
+      /**
+       * Kind
+       * @enum {string}
+       */
+      kind: "aqi" | "risk";
+      /** Timezone */
+      timezone: string;
+      /** Points */
+      points: components["schemas"]["ChartPoint"][];
+      /** Title */
+      title: string;
+    };
+    /** ChatHistoryMessage */
+    ChatHistoryMessage: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /**
+       * Role
+       * @enum {string}
+       */
+      role: "user" | "assistant";
+      /**
+       * Language
+       * @enum {string}
+       */
+      language: "en" | "hi";
+      /** Text */
+      text: string;
+      answer?: components["schemas"]["ChatOut"] | null;
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+    };
+    /**
+     * ChatHistoryOut
+     * @description Today's saved chat (deleted automatically once the date changes).
+     */
+    ChatHistoryOut: {
+      /**
+       * Local Date
+       * Format: date
+       */
+      local_date: string;
+      /** Messages */
+      messages: components["schemas"]["ChatHistoryMessage"][];
+    };
+    /** ChatIn */
+    ChatIn: {
+      /** Message */
+      message: string;
+      /**
+       * History
+       * @default []
+       */
+      history: components["schemas"]["ChatTurn"][];
+      /**
+       * Language
+       * @default en
+       * @enum {string}
+       */
+      language: "en" | "hi";
+      /** Lat */
+      lat?: number | null;
+      /** Lon */
+      lon?: number | null;
+      /**
+       * Local Date
+       * @description The user's local date; signed-in chats are saved for it
+       */
+      local_date?: string | null;
+    };
+    /** ChatOut */
+    ChatOut: {
+      /** Reply */
+      reply: string;
+      /**
+       * Intent
+       * @enum {string}
+       */
+      intent:
+        | "aqi_now"
+        | "forecast"
+        | "activity_timing"
+        | "mask_advice"
+        | "school_office"
+        | "indoor_tips"
+        | "impact_choice"
+        | "health_concern"
+        | "member_info"
+        | "explain_why"
+        | "purifier"
+        | "greeting"
+        | "general"
+        | "out_of_scope";
+      /**
+       * Mode
+       * @description fast: no AI · ai: worded by an AI from code facts · template
+       * @enum {string}
+       */
+      mode: "fast" | "ai" | "template";
+      /**
+       * Language
+       * @enum {string}
+       */
+      language: "en" | "hi";
+      /**
+       * Facts
+       * @description The verified facts the reply is based on
+       */
+      facts: {
+        [key: string]: unknown;
+      };
+      chart?: components["schemas"]["ChatChart"] | null;
+      /**
+       * Sources
+       * @default []
+       */
+      sources: components["schemas"]["ChatSource"][];
+      /** Disclaimer */
+      disclaimer?: string | null;
+      /**
+       * Sign In Required
+       * @default false
+       */
+      sign_in_required: boolean;
+      /**
+       * Saved
+       * @description Saved to today's chat history
+       * @default false
+       */
+      saved: boolean;
+    };
+    /** ChatSource */
+    ChatSource: {
+      /**
+       * Source
+       * @enum {string}
+       */
+      source: "openaq" | "open_meteo";
+      /**
+       * Observed At
+       * Format: date-time
+       */
+      observed_at: string;
+      /** Is Stale */
+      is_stale: boolean;
+      /** Station Name */
+      station_name?: string | null;
+    };
+    /** ChatTurn */
+    ChatTurn: {
+      /**
+       * Role
+       * @enum {string}
+       */
+      role: "user" | "assistant";
+      /** Text */
+      text: string;
     };
     /** Consent */
     Consent: {
@@ -1669,6 +1893,101 @@ export interface operations {
         content: {
           "application/json": components["schemas"]["PurifierResult"];
         };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  chat_chat_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ChatIn"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ChatOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  history_today_chat_history_get: {
+    parameters: {
+      query: {
+        /** @description The user's local date */
+        local_date: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ChatHistoryOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  clear_history_chat_history_delete: {
+    parameters: {
+      query: {
+        /** @description The user's local date */
+        local_date: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
       };
       /** @description Validation Error */
       422: {

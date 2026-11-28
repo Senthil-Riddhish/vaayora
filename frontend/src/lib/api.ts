@@ -40,6 +40,11 @@ export type ActionLog = Schemas["ActionLog"];
 export type ImpactSummary = Schemas["ImpactSummary"];
 export type PurifierResult = Schemas["PurifierResult"];
 export type PlanDay = "today" | "tomorrow";
+export type ChatOut = Schemas["ChatOut"];
+export type ChatChart = Schemas["ChatChart"];
+export type ChatTurn = Schemas["ChatTurn"];
+export type ChatHistoryOut = Schemas["ChatHistoryOut"];
+export type ChatHistoryMessage = Schemas["ChatHistoryMessage"];
 
 /** Error codes the UI knows how to explain (anything else becomes "generic"). */
 const KNOWN_CODES = [
@@ -150,6 +155,51 @@ export const api = {
       signal,
     }),
 };
+
+/**
+ * Chat works for guests and signed-in users (the token, when present, unlocks family answers).
+ * Only the grid-cell centre of the chosen place is sent, like every other location.
+ */
+export function sendChat(
+  token: string | null,
+  message: {
+    message: string;
+    history: ChatTurn[];
+    language: "en" | "hi";
+    place?: { lat: number; lon: number } | null;
+    /** Signed in: the local date today's chat is saved under. */
+    localDate?: string | null;
+  },
+) {
+  const body: Record<string, unknown> = {
+    message: message.message,
+    history: message.history,
+    language: message.language,
+  };
+  if (message.localDate) body.local_date = message.localDate;
+  if (message.place) {
+    const { lat, lon } = cellCenter(message.place.lat, message.place.lon);
+    Object.assign(body, { lat, lon });
+  }
+  return request<ChatOut>("POST", "/chat", { token, body });
+}
+
+/** Today's saved chat (signed in only). */
+export function chatHistory(token: string, localDate: string, signal?: AbortSignal) {
+  return request<ChatHistoryOut>("GET", "/chat/history", {
+    token,
+    params: { local_date: localDate },
+    signal,
+  });
+}
+
+/** "Clear chat": deletes today's saved messages. */
+export function clearChatHistory(token: string, localDate: string) {
+  return request<undefined>("DELETE", "/chat/history", {
+    token,
+    params: { local_date: localDate },
+  });
+}
 
 /** Signed-in routes. The token comes from the current Supabase session. */
 export function accountApi(token: string | null) {

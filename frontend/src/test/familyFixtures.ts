@@ -7,6 +7,8 @@ import { API_BASE_URL, type Me, type Member, type MemberIn, type MemberPatch } f
  * from its schema). Tests change it with `familyStore` and inspect `familyStore.requests`.
  */
 const USER_ID = "11111111-1111-4111-8111-111111111111";
+/** Same as the backend's CONSENT_VERSION. */
+export const CONSENT_VERSION = "2026-11-28";
 const TOKEN = "test-access-token";
 
 export function makeMember(overrides: Partial<Member> = {}): Member {
@@ -64,8 +66,8 @@ function me(): Me {
     home: familyStore.home,
     consent: c
       ? {
-          version: c.current ? "2026-11-27" : "old",
-          current_version: "2026-11-27",
+          version: c.current ? CONSENT_VERSION : "old",
+          current_version: CONSENT_VERSION,
           given_at: "2026-11-27T05:00:00Z",
           health: c.health,
           is_current: c.current,
@@ -73,7 +75,7 @@ function me(): Me {
       : null,
     member_count: familyStore.members.length,
     onboarding_complete: Boolean(c?.current && familyStore.home && familyStore.members.length),
-    consent_version: "2026-11-27",
+    consent_version: CONSENT_VERSION,
   };
 }
 

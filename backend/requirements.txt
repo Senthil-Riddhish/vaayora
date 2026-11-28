@@ -7,3 +7,5 @@ httpx==0.28.1
 asyncpg==0.32.0
 PyJWT[crypto]==2.15.1
 cryptography==50.0.2
+tzdata==2025.2  # time zones for quota days on hosts without a system tz database
+PyYAML==6.0.4  # llm/providers.yaml (already pulled in by uvicorn[standard])

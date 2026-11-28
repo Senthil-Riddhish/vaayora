@@ -1,0 +1,67 @@
+# AI providers, models and free-tier limits. Config, not code: free tiers change often.
+# Model ids were copied from each provider's live model list on 2026-11-28. Limits are set a
+# little BELOW the published free-tier values so the quota guard stops before a 429.
+# Verify against the consoles before changing:
+#   Groq:       https://console.groq.com/settings/limits   (limits are per organisation)
+#   Gemini:     https://aistudio.google.com/rate-limit      (per project; day resets at 00:00 Pacific)
+#   OpenRouter: https://openrouter.ai/docs/api-reference/limits  (:free models)
+
+providers:
+  groq:
+    base_url: https://api.groq.com/openai/v1
+    key_setting: groq_api_key
+    # Health prompts (always anonymised first) may go ONLY to providers marked true.
+    health_allowed: true
+    day_resets_in: UTC
+  gemini:
+    # OpenAI-compatible endpoint of the Gemini API.
+    base_url: https://generativelanguage.googleapis.com/v1beta/openai
+    key_setting: gemini_api_key
+    # Free-tier prompts may be used to improve Google's products: never health data.
+    health_allowed: false
+    day_resets_in: America/Los_Angeles
+  openrouter:
+    base_url: https://openrouter.ai/api/v1
+    key_setting: openrouter_api_key
+    health_allowed: false
+    day_resets_in: UTC
+
+models:
+  groq-router:
+    provider: groq
+    id: openai/gpt-oss-20b
+    requests_per_minute: 25
+    requests_per_day: 900
+    tokens_per_day: 180000
+    max_tokens: 300
+    extra: { reasoning_effort: low }
+  groq-answer:
+    # Chosen over openai/gpt-oss-120b on 2026-11-28: same facts, both passed the number
+    # guard; Qwen was ~2-3x faster, more natural in Hindi and kept "member A" labels intact.
+    provider: groq
+    id: qwen/qwen3.8-27b
+    requests_per_minute: 25
+    requests_per_day: 900
+    tokens_per_day: 180000
+    max_tokens: 700
+  gemini-answer:
+    provider: gemini
+    id: gemini-3.5-flash-lite
+    requests_per_minute: 12
+    requests_per_day: 900
+    tokens_per_day: 200000
+    max_tokens: 600
+  openrouter-answer:
+    provider: openrouter
+    id: google/gemma-4-31b-it:free
+    requests_per_minute: 15
+    requests_per_day: 45
+    tokens_per_day: 100000
+    max_tokens: 600
+
+# Order of preference per task. A task falls through to the next model when one is out of
+# quota, rate-limited, failing (circuit open) or not configured; then to the template answer.
+roles:
+  route: [groq-router]
+  answer: [groq-answer, gemini-answer, openrouter-answer]
+  health_answer: [groq-answer]  # validated at start-up: health_allowed providers only

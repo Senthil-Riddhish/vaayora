@@ -9,7 +9,12 @@ from pathlib import Path
 from typing import Annotated, Literal
 
 from pydantic import Field, SecretStr, field_validator
-from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
+from pydantic_settings import (
+    BaseSettings,
+    NoDecode,
+    PydanticBaseSettingsSource,
+    SettingsConfigDict,
+)
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -20,6 +25,20 @@ class Settings(BaseSettings):
         env_file_encoding="utf-8",
         extra="ignore",
     )
+
+    @classmethod
+    def settings_customise_sources(
+        cls,
+        settings_cls: type[BaseSettings],
+        init_settings: PydanticBaseSettingsSource,
+        env_settings: PydanticBaseSettingsSource,
+        dotenv_settings: PydanticBaseSettingsSource,
+        file_secret_settings: PydanticBaseSettingsSource,
+    ) -> tuple[PydanticBaseSettingsSource, ...]:
+        # The .env file wins over the shell: stale values exported in a terminal (e.g. an old
+        # DATABASE_URL in a shell profile) can't silently override it. Hosts without the
+        # file (Render) use their environment variables as before.
+        return init_settings, dotenv_settings, env_settings, file_secret_settings
 
     # Safe default: docs hidden + HSTS on unless APP_ENV explicitly says otherwise.
     app_env: Literal["development", "test", "production"] = "production"
