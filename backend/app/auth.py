@@ -150,3 +150,13 @@ async def current_user(request: Request) -> CurrentUser:
 
 
 User = Annotated[CurrentUser, Depends(current_user)]
+
+
+async def optional_user(request: Request) -> CurrentUser | None:
+    """Guests (no Authorization header) are allowed; a header that is present must be valid."""
+    if not request.headers.get("authorization"):
+        return None
+    return await current_user(request)
+
+
+MaybeUser = Annotated[CurrentUser | None, Depends(optional_user)]

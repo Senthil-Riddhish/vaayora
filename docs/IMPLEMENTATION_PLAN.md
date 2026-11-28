@@ -128,7 +128,7 @@ Existing files are kept as they are; only the ones marked *modify* change.
 | `app/compute/daily_plan.py` | mask, school/office, best outdoor window, indoor tips, low-emission tip |
 | `app/compute/impact.py` + `emission_factors.yaml` | CO₂/PM saved, exposure avoided, everyday equivalents (cited) |
 | `app/llm/providers.yaml` | models, roles, free-tier limits |
-| `app/llm/gateway.py` | LiteLLM wrapper, routing by task, fallback chain |
+| `app/llm/gateway.py` | Routing by task, fallback chain (own httpx client in `llm/client.py`; no LiteLLM) |
 | `app/llm/quota.py`, `app/llm/circuit.py` | per-provider counters (`llm_usage`), circuit breaker |
 | `app/llm/privacy.py` | anonymise names / age / location before any cloud call |
 | `app/orchestrator/keywords.py` | fast-path intent matching (0 LLM calls) |
@@ -307,7 +307,8 @@ Supabase Postgres, migrations in `backend/app/db/migrations/`, applied with `scr
 | `llm_usage` | `provider`, `day`, `requests`, `tokens` | quota tracker |
 | `schema_migrations` | `version`, `applied_at` | migration tracking |
 
-Deferred tables (later phases): `exposure_log`, `checkins`, `chat_memory`, `rag_chunks`.
+Deferred tables (later phases): `exposure_log`, `checkins`, `rag_chunks`. Chat: `chat_messages`
+(today only, encrypted; §11d).
 
 RLS enabled on every table; policies allow a user only rows where `family_id` / `user_id` is theirs.
 Indexes on all FKs and `env_snapshots(grid_cell, hour)`, `cache(expires_at)`.
@@ -350,7 +351,9 @@ message ─► keywords.py ──match──► executor ─► templates/format
   simple everyday Hindi (Devanagari) when `language = "hi"`. Template answers and the
   "not medical advice" line exist in both languages. Keyword fast path matches English, Hindi
   and Hinglish terms (e.g. "AQI kitna hai", "हवा कैसी है"). No extra LLM call is used for translation.
-- **History**: the client sends the last ≤ 4 turns (anonymised server-side); no server-side chat
+- **History**: the client sends the last ≤ 4 turns (anonymised server-side); signed-in users'
+  chat for the current day is saved encrypted and deleted the next day (§11d), never sent to an AI
+  beyond those 4 turns; previously: no server-side chat
   memory in the prototype (summaries would need a 3rd LLM call).
 - **All providers down** → template answer built from the same facts (tested).
 
@@ -360,7 +363,7 @@ message ─► keywords.py ──match──► executor ─► templates/format
 
 Backend (Python 3.12 via `uv`)
 - Runtime: `fastapi`, `uvicorn[standard]`, `pydantic`, `pydantic-settings`, `httpx`,
-  `asyncpg`, `litellm`, `pyyaml`, `cryptography`, `pyjwt[crypto]`. Retry/backoff
+  `asyncpg`, `pyyaml`, `tzdata`, `cryptography`, `pyjwt[crypto]`. Retry/backoff
   (`tools/base.py`) and the rate limiter (`ratelimit.py`) are small in-house helpers instead of
   `tenacity`/`slowapi` (decided in P2: fewer deps, easier to test)
 - Dev: `pytest`, `pytest-asyncio`, `pytest-cov`, `respx`, `ruff`, `mypy`, `pip-audit`, `pre-commit`
@@ -463,7 +466,7 @@ both languages. Coverage ≥ 85 % overall, ≥ 95 % `compute/`.
 
 ---
 
-### 11b. Phase 4 in detail: plans & impact (decisions confirmed 2026-11-27, awaiting PROCEED)
+### 11b. Phase 4 in detail: plans & impact (done, PR #6)
 
 Decisions: trip distance **estimated from travel minutes** × typical city speed per mode (shown as
 "about") · purifier = **calculator, nothing saved** · "Mark as done" **saved** with monthly totals ·
@@ -515,6 +518,132 @@ see it; security and a11y reviewers as usual.
 **Risks:** factor values vary across sources, so each one is cited and shown as "about".
 Initial JS is at the 200 KB limit, so the new pages and the chart stay lazy-loaded (initial size
 must not grow).
+
+### 11c. Phase 5 in detail: AI chat (decisions confirmed 2026-11-28, awaiting PROCEED)
+
+Decisions: **own small AI client** on httpx (all three providers speak the OpenAI-style chat
+API) instead of LiteLLM, so CLAUDE.md is updated to match · **guests may chat** about air only
+(~10 messages/hour per IP); family questions get a sign-in reply built by code · Ollama is not
+installed, so routing uses Groq's small model with the keyword fallback.
+
+**Models** (checked against the live model lists on 2026-11-28; ids live in `providers.yaml`):
+
+| Role | Provider · model | Health data? |
+|---|---|---|
+| Router (intent → JSON plan) | Groq `openai/gpt-oss-20b` | never sent: only the question, names already replaced |
+| Answers | Groq `openai/gpt-oss-120b` (compare with `qwen/qwen3.8-27b` on Hindi during build; keep the better one) | yes, anonymised |
+| Backup, non-health only | Gemini `gemini-3.5-flash-lite` | no |
+| Last resort, non-health only | OpenRouter `google/gemma-4-31b-it:free` | no |
+| Everything down | template answer built from the same facts (en + hi) | — |
+
+**The rule that matters:** code works out every fact (AQI, risk, best window, mask advice,
+savings) with the Phase 2–4 compute; the AI only puts those facts into words. At most 2 AI calls
+per message (router + answer), and common questions skip the AI entirely.
+
+**Backend**
+
+| File | What it does |
+|---|---|
+| `llm/providers.yaml` + `llm/config.py` | Providers, models, roles, free-tier limits (requests/min, requests/day, tokens/day). Config, not code; validated at start-up |
+| `llm/client.py` | One OpenAI-style chat call: timeout, JSON mode for the router, typed errors (rate-limited, unavailable, bad output) |
+| `llm/quota.py` | Per-provider counters (minute in memory, day in Supabase `llm_usage`); a provider is skipped *before* it hits its limit. Groq/Gemini daily reset times respected |
+| `llm/circuit.py` | After repeated 429/5xx a provider is skipped for a few minutes |
+| `llm/privacy.py` | Before any cloud call: names → "member A/B", age → band ("60+"), conditions → general words, no coordinates or place below city level. ≥ 95 % tested |
+| `llm/gateway.py` | Picks the provider per task in the order above; **health → Groq only**; counts calls; returns "no answer" → template |
+| `orchestrator/keywords.py` | Fast path in English, Hindi and Hinglish ("AQI kitna hai", "हवा कैसी है", "mask chahiye?") → no AI call |
+| `orchestrator/router.py` | AI returns `{intent, member, time_window, needs}` validated by Pydantic; invalid → retry once → keywords |
+| `orchestrator/executor.py` | Runs only what `needs` asks for, in parallel: current AQI, forecast, family plans, impact options |
+| `orchestrator/validator.py` | Stale data (> 2 h) flagged, missing data → safe wording, units/ranges checked |
+| `orchestrator/responder.py` + `prompts/*.md` | Answer from the verified facts only, in the chosen language; **number guard**: if the reply contains a number that is not in the facts, the template answer is used instead |
+| `orchestrator/templates.py` | No-AI answers for every intent, en + hi, with the "not medical advice" line where needed |
+| `orchestrator/formatter.py` | Reply + chart data built by code (e.g. hourly risk for "Can I take Dad out this evening?") + sources + time |
+| `api/chat.py` | `POST /chat` `{message ≤ 500 chars, history ≤ 4 turns, language, lat?, lon?}` → `{reply, facts, chart?, sources, disclaimer?, mode: fast/ai/template, language}`. Login optional; guests limited to air intents and ~10/hour per IP; signed-in users ~30/hour |
+| `migrations/0004_llm_usage.sql` | `llm_usage(provider, day, requests, tokens)`, locked down like 0002/0003. I show the SQL and run it after your OK |
+
+Privacy and safety: message text is never logged (only intent, mode, provider, timing); no chat
+history is stored on the server; user text goes only in the user role, never into the system
+prompt; health questions get the "not medical advice — see a doctor if…" line; no diagnosis.
+
+**Frontend**
+
+| Piece | What it does |
+|---|---|
+| `/chat` page | Message thread in a polite live region, composer (Enter to send, 500 chars), suggested questions (en/hi), typing indicator, "clear chat" |
+| Assistant message | Reply, sources + time, stale flag, optional chart with a table view, disclaimer for health answers, a quiet label when the answer is an offline (template) one |
+| Guests | Air questions work; family questions show the sign-in reply; a short note explains it |
+| Language | Sends the selected language; replies come back in English or Hindi |
+
+**Tests:** providers mocked (no live calls): health never reaches Gemini/OpenRouter; all
+providers down → template; ≤ 2 AI calls per message; no names, exact ages or coordinates in
+any outgoing payload; number guard; invalid router JSON → retry → keywords; prompt-injection
+attempts can't change facts or reach family data as a guest; Hindi and Hinglish fast path;
+frontend thread, live region, chart table, axe.
+
+**Review:** security (privacy routing, injection, limits), domain (health wording, no
+diagnosis), accessibility. **Risks:** free-tier limits change (config, quota guard); Hindi
+quality of free models (compare two, templates as floor); the chat page stays lazy-loaded so
+the first download doesn't grow.
+
+### 11d. Phase 5 addition: today's chat history (decisions confirmed 2026-11-28, PROCEED given)
+
+Decisions: signed-in users' chat is **saved to their account in Supabase for the current day
+only** and deleted automatically once the date changes · guests keep the chat **only until the
+tab closes** (browser session storage, never on the server).
+
+**What the user sees**
+- Leave the Chat page and come back (or reload, or open it on another device): today's
+  conversation is still there, with its charts, sources and disclaimers.
+- Next day: the chat starts empty; yesterday's messages are gone from the server.
+- "Clear chat" deletes today's saved messages too. Signing out clears what's on screen.
+- The privacy notice and Chat page say so: "Today's chat is saved to your account and deleted
+  automatically the next day."
+
+**Database (`0005_chat_messages.sql`, I show the SQL and run it after your OK)**
+- `chat_messages(id, user_id → auth.users on delete cascade, local_date, role, language,
+  body_enc, created_at)`, index on `(user_id, local_date, created_at)`.
+- `body_enc`: the message (and, for answers, the reply with its chart, sources, disclaimer)
+  **encrypted** like health details (messages can mention symptoms or conditions), bound to the
+  user id so a row can't be moved to another account.
+- Same lock-down as 0002/0003: no access for Supabase's public API roles, RLS owner policy as a
+  second line of defence. `DELETE /me` removes everything (cascade).
+- At most 200 saved messages per user per day (the chat limit is 30 an hour anyway).
+
+**Deletion ("today only")**
+1. Every chat request deletes that user's messages from earlier dates first, so coming back the
+   next day starts clean straight away.
+2. Safety net: at most once an hour the backend deletes any message older than 48 hours for all
+   users (covers people who never come back). The daily GitHub job (P10) will do it too.
+3. "Today" is the user's local date, sent by the browser and accepted within a day of UTC (the
+   same rule as "Mark as done").
+
+**Backend**
+- `POST /chat` (signed in): saves the question and the answer after replying (if saving fails,
+  the answer is still returned). Body gains `local_date`.
+- `GET /chat/history?local_date=` → today's messages for the signed-in user.
+- `DELETE /chat/history?local_date=` → "Clear chat".
+- Nothing new goes to any AI: the AI still gets only the last 4 turns, anonymised, as now.
+  Saved messages are never logged.
+
+**Privacy notice**
+- One sentence added to the consent text and to Settings → Privacy. Because this is new data
+  handling, the consent version is bumped: existing users see the updated notice once and tick
+  the box again (the same flow as any change to the terms).
+
+**Frontend**
+- Chat page loads today's history when signed in (skeleton while loading), shows saved charts
+  and sources; "Clear chat" asks the server to delete; date change → empty chat.
+- Guests: conversation kept in session storage for the tab, cleared on tab close and on
+  sign-in/sign-out. Never sent to the server as history storage.
+- Updated intro text in English and Hindi.
+
+**Tests**: stored messages are encrypted (no readable text in the table), one user can't read
+or delete another's history, yesterday's messages are deleted on the next request, the 48-hour
+clean-up, the daily cap, `DELETE /me` wipes history, guests are never stored, the failed-save
+path still answers; frontend restore on revisit, clear, guest session storage, date change,
+axe. **Review**: security (encryption, isolation, deletion), accessibility.
+
+**Docs**: CLAUDE.md and the plan currently say "no server-side chat memory"; updated to "today's
+chat only, encrypted, deleted the next day".
 
 ## 12. Known deviations & risks (please confirm on approval)
 

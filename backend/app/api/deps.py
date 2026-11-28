@@ -2,7 +2,9 @@
 
 from fastapi import Request
 
+from app.orchestrator.service import ChatService
 from app.services.air import AirService
+from app.services.chat_history import ChatHistoryService
 from app.services.family import FamilyService
 from app.services.plans import PlanService
 
@@ -19,4 +21,14 @@ def family_service(request: Request) -> FamilyService:
 
 def plan_service(request: Request) -> PlanService:
     service: PlanService = request.app.state.plan_service
+    return service
+
+
+def chat_service(request: Request) -> ChatService:
+    service: ChatService = request.app.state.chat_service
+    return service
+
+
+def chat_history(request: Request) -> ChatHistoryService:
+    service: ChatHistoryService = request.app.state.chat_history
     return service

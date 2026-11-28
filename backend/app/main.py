@@ -9,19 +9,25 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app import __version__
-from app.api import aqi, geo, health, impact, me, members, plans
+from app.api import aqi, chat, geo, health, impact, me, members, plans
 from app.auth import TokenVerifier
 from app.config import Settings, get_settings
 from app.crypto import HealthCipher
 from app.db.actions import ActionRepo
 from app.db.cache import Cache, MemoryCache, PostgresCache
+from app.db.chat import ChatRepo
 from app.db.family import FamilyRepo
 from app.db.pool import create_pool
 from app.errors import register_error_handlers
+from app.llm import config as llm_config
+from app.llm.gateway import Gateway
+from app.llm.quota import QuotaTracker
 from app.logging import configure_logging
+from app.orchestrator.service import ChatService
 from app.ratelimit import RateLimiter
 from app.security import SecurityHeadersMiddleware
 from app.services.air import AirService
+from app.services.chat_history import ChatHistoryService
 from app.services.family import FamilyService
 from app.services.plans import PlanService
 
@@ -46,9 +52,10 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         app.state.token_verifier = TokenVerifier(settings.supabase_url, client)
         health_key = settings.health_data_encryption_key
         service_key = settings.supabase_service_role_key
+        cipher = HealthCipher(health_key.get_secret_value() if health_key else None)
         app.state.family_service = FamilyService(
             repo=FamilyRepo(pool),
-            cipher=HealthCipher(health_key.get_secret_value() if health_key else None),
+            cipher=cipher,
             client=client,
             supabase_url=settings.supabase_url,
             service_key=service_key.get_secret_value() if service_key else None,
@@ -58,6 +65,24 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             air=app.state.air_service,
             actions=ActionRepo(pool),
         )
+        llm = llm_config.load()
+        keys = {
+            name: secret.get_secret_value() if (secret := getattr(settings, name)) else None
+            for name in llm_config.KEY_SETTINGS
+        }
+        app.state.chat_service = ChatService(
+            air=app.state.air_service,
+            family=app.state.family_service,
+            gateway=Gateway(llm, keys, client, QuotaTracker(llm, pool)),
+        )
+        app.state.chat_history = ChatHistoryService(
+            repo=ChatRepo(pool), cipher=cipher, family=app.state.family_service
+        )
+        if pool is not None:
+            try:
+                await app.state.chat_history.purge_expired()  # chats nobody came back for
+            except Exception as exc:  # start-up must never fail on a clean-up
+                logger.warning("chat clean-up at start-up skipped: %s", type(exc).__name__)
         try:
             yield
         finally:
@@ -83,6 +108,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         "aqi": RateLimiter(limit=60, window_s=60),
         "geo": RateLimiter(limit=30, window_s=60),
         "calc": RateLimiter(limit=60, window_s=60),
+        "chat_guest": RateLimiter(limit=10, window_s=3600),  # per IP
+        "chat_user": RateLimiter(limit=30, window_s=3600),  # per signed-in user
         "me": RateLimiter(limit=120, window_s=60),  # per signed-in user
         "auth": RateLimiter(limit=240, window_s=60),  # per IP, before token checks
     }
@@ -104,6 +131,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(members.router)
     app.include_router(plans.router)
     app.include_router(impact.router)
+    app.include_router(chat.router)
     return app
 
 

@@ -46,7 +46,7 @@ and writes "PROCEED" (see WORKFLOW.md §0).
 | Layer | Choice |
 |---|---|
 | Backend | Python 3.11+, FastAPI, Pydantic v2, httpx (async) |
-| LLM gateway | LiteLLM + our own quota tracker, circuit breaker, privacy filter, routing rules |
+| LLM gateway | Own small OpenAI-style client on httpx (no LiteLLM) + quota tracker, circuit breaker, privacy filter, routing rules |
 | Database | PostgreSQL on Supabase (+ Supabase Auth, + pgvector for RAG) |
 | Cache | Postgres cache table for MVP (AQI responses, LLM quota counters). Upstash Redis optional later |
 | RAG embeddings | fastembed (small ONNX model, CPU, no key). Docs embedded once at ingest |
@@ -77,7 +77,8 @@ backend/
       formatter.py          # text / table / chart-spec output
       templates.py          # no-LLM fallback answers
     llm/
-      gateway.py            # LiteLLM wrapper: routing, retries, fallback
+      client.py             # one OpenAI-style chat call (Groq, Gemini, OpenRouter) over httpx
+      gateway.py            # routing by task, fallback, ≤ 2 calls per message, health → Groq only
       providers.yaml        # models, roles, free-tier limits (config, not code)
       quota.py              # per-provider request/token counters
       circuit.py            # circuit breaker on 429/5xx
@@ -180,7 +181,8 @@ Cache AQI per location grid cell for 30–60 min in the Postgres cache table.
 
 Tables: `families`, `members` (age_band, conditions[], commute_mode, devices), `env_snapshots`
 (hourly AQI per grid cell), `exposure_log`, `checkins` (optional, symptom scores 0–3, inhaler use),
-`actions` (low-emission actions + computed impact), `chat_memory` (short summaries),
+`actions` (low-emission actions + computed impact), `chat_messages` (today's chat only, encrypted,
+deleted the next day),
 `llm_usage` (provider, tokens, requests, day), `cache`, `rag_chunks` (pgvector).
 
 - Health fields (`conditions`, `checkins.*`) are encrypted at application level with

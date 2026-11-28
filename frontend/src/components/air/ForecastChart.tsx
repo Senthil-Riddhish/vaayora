@@ -22,9 +22,11 @@ interface ForecastChartProps {
   hours: HourlyAqi[];
   timeZone: string;
   bestWindow: TimeWindow | null | undefined;
+  /** Accessible name; defaults to the forecast chart's. */
+  label?: string;
 }
 
-export default function ForecastChart({ hours, timeZone, bestWindow }: ForecastChartProps) {
+export default function ForecastChart({ hours, timeZone, bestWindow, label }: ForecastChartProps) {
   const { t } = useTranslation();
   const data = hours.map((h) => ({
     time: h.time,
@@ -40,7 +42,7 @@ export default function ForecastChart({ hours, timeZone, bestWindow }: ForecastC
   );
 
   return (
-    <figure aria-label={t("forecast.chartLabel")} className="h-72 w-full">
+    <figure aria-label={label ?? t("forecast.chartLabel")} className="h-72 w-full">
       <ResponsiveContainer width="100%" height="100%">
         <BarChart
           data={data}

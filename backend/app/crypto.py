@@ -1,12 +1,14 @@
-"""Application-level encryption for health data (Fernet: AES-128-CBC + HMAC-SHA256).
+"""Application-level encryption for health data and saved chat messages
+(Fernet: AES-128-CBC + HMAC-SHA256).
 
-The plaintext embeds the member id, and decryption checks it, so a ciphertext copied onto
-another member's row is rejected. Plaintext health data exists only inside the request that
-needs it and is never logged.
+The plaintext embeds the owner (member or user id) and a record kind, and decryption checks
+both, so a ciphertext copied onto another member's or user's row is rejected. Plaintext exists
+only inside the request that needs it and is never logged.
 """
 
 import json
 import logging
+from typing import Any
 from uuid import UUID
 
 from cryptography.fernet import Fernet, InvalidToken
@@ -53,3 +55,22 @@ class HealthCipher:
         if data.get("m") != str(member_id):
             raise HealthStorageUnavailable("Health details can't be read right now.")
         return [str(c) for c in data.get("c", [])]
+
+    def encrypt_record(self, kind: str, owner: UUID, payload: dict[str, Any]) -> bytes:
+        """Encrypt a JSON record bound to its kind (e.g. "chat") and owner id."""
+        data = json.dumps({"k": kind, "o": str(owner), "p": payload}, ensure_ascii=False)
+        return self._require().encrypt(data.encode())
+
+    def decrypt_record(self, kind: str, owner: UUID, token: bytes) -> dict[str, Any]:
+        try:
+            data = json.loads(self._require().decrypt(bytes(token)))
+        except (InvalidToken, ValueError) as exc:
+            raise HealthStorageUnavailable("Saved data can't be read right now.") from exc
+        if (
+            data.get("k") != kind
+            or data.get("o") != str(owner)
+            or not isinstance(data.get("p"), dict)
+        ):
+            raise HealthStorageUnavailable("Saved data can't be read right now.")
+        payload: dict[str, Any] = data["p"]
+        return payload

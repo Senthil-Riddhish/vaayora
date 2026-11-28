@@ -86,7 +86,7 @@ class PlanService:
         return forecast.days[index]
 
     @classmethod
-    def _plan(
+    def plan_for(
         cls, member: Member, forecast: Forecast, day: Day, *, include_hourly: bool
     ) -> MemberPlan:
         outlook = cls._outlook(forecast, day)
@@ -105,7 +105,7 @@ class PlanService:
     async def plans(self, user_id: UUID, day: Day) -> PlansResponse:
         forecast = await self._forecast(user_id)
         members = await self.family.list_members(user_id)
-        plans = [self._plan(m, forecast, day, include_hourly=False) for m in members]
+        plans = [self.plan_for(m, forecast, day, include_hourly=False) for m in members]
         return PlansResponse(
             day=day,
             date=self._outlook(forecast, day).date,
@@ -129,7 +129,7 @@ class PlanService:
             source=forecast.source,
             fetched_at=forecast.fetched_at,
             is_stale=forecast.is_stale,
-            plan=self._plan(member, forecast, day, include_hourly=True),
+            plan=self.plan_for(member, forecast, day, include_hourly=True),
         )
 
     # ---- impact ------------------------------------------------------------------------

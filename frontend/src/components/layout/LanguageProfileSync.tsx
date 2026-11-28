@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 
 import { hasStoredLanguage, isLanguage } from "../../i18n";
 import { useAuth } from "../../lib/auth";
+import { removeGuestChat } from "../../lib/chatStorage";
 import { useMe, useUpdateSettings } from "../../lib/family";
 
 /**
@@ -23,10 +24,19 @@ export function LanguageProfileSync() {
     latest.current = { me: me.data, mutate: update.mutate };
   });
 
+  const previous = useRef(status);
   useEffect(() => {
-    if (status !== "signedOut") return;
-    queryClient.removeQueries({ queryKey: ["me"] });
-    queryClient.removeQueries({ queryKey: ["members"] });
+    const before = previous.current;
+    previous.current = status;
+    if (status === "signedOut") {
+      queryClient.removeQueries({ queryKey: ["me"] });
+      queryClient.removeQueries({ queryKey: ["members"] });
+      queryClient.removeQueries({ queryKey: ["chat-history"] });
+    }
+    // A guest's chat never carries into an account or out of one; a plain reload keeps it.
+    if ((before === "signedIn" && status === "signedOut") || status === "signedIn") {
+      removeGuestChat();
+    }
   }, [status, queryClient]);
 
   const profileLanguage = me.data?.consent ? me.data.language : null;

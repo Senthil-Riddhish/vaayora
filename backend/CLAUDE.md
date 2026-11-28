@@ -7,7 +7,8 @@ Loaded when working in `backend/`. Root `CLAUDE.md` rules still apply; quality g
 - `orchestrator/` → may call `tools/`, `compute/`, `llm/`, `db/`, `rag/`.
 - `compute/` is **pure**: no I/O, no network, no DB, no LLM. Inputs and outputs are Pydantic models.
 - `tools/` does external I/O only: no business logic, no LLM calls.
-- `llm/` is the only package that imports LiteLLM. Everything else goes through `llm/gateway.py`.
+- `llm/` is the only package that calls AI providers (own small OpenAI-style client on httpx,
+  `llm/client.py`; no LiteLLM, decided 2026-11-28). Everything else goes through `llm/gateway.py`.
 - No upward imports (e.g. `compute` must never import `orchestrator`).
 
 ## Patterns

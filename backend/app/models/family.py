@@ -10,7 +10,8 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
 
 # Bump when the consent text shown to users changes; users then see it again.
-CONSENT_VERSION = "2026-11-27"
+# Bump when the privacy notice changes (2026-11-28: today's chat is saved for the day).
+CONSENT_VERSION = "2026-11-28"
 MAX_MEMBERS = 10
 
 Language = Literal["en", "hi"]
