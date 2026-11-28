@@ -50,6 +50,8 @@ const OFFICE: RoutineAdvice = {
 async function openPlan() {
   const view = renderApp(`/family/${DAD_ID}/plan`, signedIn());
   await screen.findByRole("heading", { level: 1, name: "Dad's plan" });
+  // The plan appears once the AI explanation has arrived (or after a short wait for it).
+  await screen.findByRole("region", { name: "Their day" }, { timeout: 4000 });
   return view;
 }
 
@@ -193,6 +195,7 @@ describe("Personal plan page", () => {
     await i18n.changeLanguage("hi");
     renderApp(`/family/${DAD_ID}/plan`, signedIn());
     await screen.findByRole("heading", { level: 1, name: "Dad की योजना" });
+    await screen.findByRole("region", { name: /^(Their day|उनका दिन)$/ }, { timeout: 4000 });
     await waitFor(() => expect(planStore.storyRequests.at(-1)).toContain("language=hi"));
     expect(screen.getByRole("region", { name: "उनका दिन" })).toBeInTheDocument();
     await i18n.changeLanguage("en");
@@ -209,6 +212,7 @@ describe("Personal plan page", () => {
     };
     renderApp(`/family/${DAD_ID}/plan`, signedIn());
     await screen.findByRole("heading", { level: 1, name: "Riya's plan" });
+    await screen.findByRole("region", { name: /^(Their day|उनका दिन)$/ }, { timeout: 4000 });
     expect(
       screen.getByText(
         "Can't be moved: no mask under 6, so keep the trip short and away from traffic",
