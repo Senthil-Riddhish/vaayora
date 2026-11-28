@@ -60,7 +60,7 @@ describe("routing and access", () => {
 
   it.each([
     ["/family", "Your family", "60+ years"],
-    ["/impact", "Your impact", "Your impact will appear here"],
+    ["/impact", "Your impact", "This month"],
     ["/settings", "Settings", "asha@example.com"],
   ])("%s renders its content when signed in", async (path, heading, content) => {
     renderApp(path, authState("signedIn"));

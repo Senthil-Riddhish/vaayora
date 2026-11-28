@@ -39,3 +39,14 @@ export function formatRelative(iso: string, now: Date = new Date()): string {
   if (Math.abs(hours) < 48) return rtf.format(hours, "hour");
   return rtf.format(Math.round(hours / 24), "day");
 }
+
+/** The browser's local calendar date, e.g. "2026-11-28" (used for "done today"). */
+export function localDateIso(date: Date = new Date()): string {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return [date.getFullYear(), pad(date.getMonth() + 1), pad(date.getDate())].join("-");
+}
+
+/** The browser's local month, e.g. "2026-11". */
+export function localMonthIso(date: Date = new Date()): string {
+  return localDateIso(date).slice(0, 7);
+}

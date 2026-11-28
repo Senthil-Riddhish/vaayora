@@ -202,10 +202,168 @@ export interface paths {
     patch: operations["update_member_members__member_id__patch"];
     trace?: never;
   };
+  "/plans": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Plans
+     * @description One plan per family member: mask, outdoor advice, best window, tips, exposure avoided.
+     */
+    get: operations["plans_plans_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/plans/{member_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Member Plan
+     * @description One member's plan with the hourly risk (for the chart).
+     */
+    get: operations["member_plan_plans__member_id__get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/impact/options": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Options */
+    get: operations["options_impact_options_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/impact/actions": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Record Action
+     * @description Saves the action; the CO₂ saving is recomputed by the server from the profile.
+     */
+    post: operations["record_action_impact_actions_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/impact/summary": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Summary */
+    get: operations["summary_impact_summary_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/purifier": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Purifier Time
+     * @description Minutes for a purifier (CADR, m³/h) to remove ~90 % of particles from a room.
+     */
+    get: operations["purifier_time_purifier_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
 }
 export type webhooks = Record<string, never>;
 export interface components {
   schemas: {
+    /** ActionIn */
+    ActionIn: {
+      /**
+       * Member Id
+       * Format: uuid
+       */
+      member_id: string;
+      /**
+       * Option
+       * @enum {string}
+       */
+      option: "to_metro" | "to_bus" | "carpool" | "walk_or_cycle" | "work_from_home";
+      /**
+       * Local Date
+       * Format: date
+       * @description The user's local date (within a day of UTC today)
+       */
+      local_date: string;
+    };
+    /** ActionLog */
+    ActionLog: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /**
+       * Member Id
+       * Format: uuid
+       */
+      member_id: string;
+      /**
+       * Option
+       * @enum {string}
+       */
+      option: "to_metro" | "to_bus" | "carpool" | "walk_or_cycle" | "work_from_home";
+      /**
+       * Local Date
+       * Format: date
+       */
+      local_date: string;
+      /** Co2 Kg */
+      co2_kg: number;
+    };
     /**
      * AqiReading
      * @description `GET /aqi/current`: Indian AQI now, with provenance.
@@ -293,6 +451,20 @@ export interface components {
        * @description Why best_window is empty: daytime already over, or no data
        */
       no_window_reason?: ("past" | "no_data") | null;
+    };
+    /**
+     * ExposureEstimate
+     * @description Inhaled PM2.5 on a usual day vs. following the plan (µg). An estimate, shown as "about".
+     */
+    ExposureEstimate: {
+      /** Usual Ug */
+      usual_ug: number;
+      /** Planned Ug */
+      planned_ug: number;
+      /** Avoided Ug */
+      avoided_ug: number;
+      /** Avoided Pct */
+      avoided_pct: number;
     };
     /**
      * Forecast
@@ -383,6 +555,25 @@ export interface components {
       category: ("good" | "satisfactory" | "moderate" | "poor" | "very_poor" | "severe") | null;
       /** Dominant Pollutant */
       dominant_pollutant: ("pm2_5" | "pm10" | "no2" | "so2" | "co" | "o3") | null;
+      /**
+       * Pm25 Ugm3
+       * @description That hour's PM2.5 (µg/m³), used for exposure estimates
+       */
+      pm25_ugm3?: number | null;
+    };
+    /** HourlyRisk */
+    HourlyRisk: {
+      /**
+       * Time
+       * Format: date-time
+       */
+      time: string;
+      /** Aqi */
+      aqi: number | null;
+      /** Category */
+      category: ("good" | "satisfactory" | "moderate" | "poor" | "very_poor" | "severe") | null;
+      /** Risk */
+      risk: ("low" | "moderate" | "high" | "very_high") | null;
     };
     /** HourlyWeather */
     HourlyWeather: {
@@ -397,6 +588,41 @@ export interface components {
       wind_kmh: number | null;
       /** Boundary Layer M */
       boundary_layer_m: number | null;
+    };
+    /** ImpactOption */
+    ImpactOption: {
+      /**
+       * Option
+       * @enum {string}
+       */
+      option: "to_metro" | "to_bus" | "carpool" | "walk_or_cycle" | "work_from_home";
+      /** Co2 Kg Day */
+      co2_kg_day: number;
+      /** Co2 Kg Month */
+      co2_kg_month: number;
+      /**
+       * Tree Days Month
+       * @description Days of one tree's CO₂ uptake (monthly saving)
+       */
+      tree_days_month: number;
+    };
+    /** ImpactOptions */
+    ImpactOptions: {
+      /** Members */
+      members: components["schemas"]["MemberImpact"][];
+      /** Days Per Month */
+      days_per_month: number;
+    };
+    /** ImpactSummary */
+    ImpactSummary: {
+      /** Month */
+      month: string;
+      /** Co2 Kg */
+      co2_kg: number;
+      /** Actions */
+      actions: number;
+      /** Tree Days */
+      tree_days: number;
     };
     /** Me */
     Me: {
@@ -461,6 +687,33 @@ export interface components {
        */
       created_at: string;
     };
+    /** MemberImpact */
+    MemberImpact: {
+      /**
+       * Member Id
+       * Format: uuid
+       */
+      member_id: string;
+      /** Nickname */
+      nickname: string;
+      /**
+       * Commute Mode
+       * @enum {string}
+       */
+      commute_mode: "walk" | "cycle" | "bus" | "metro" | "car" | "two_wheeler" | "none";
+      /**
+       * Distance Km
+       * @description About, from daily travel minutes x typical speed
+       */
+      distance_km: number;
+      /** Options */
+      options: components["schemas"]["ImpactOption"][];
+      /**
+       * Done Today
+       * @default []
+       */
+      done_today: ("to_metro" | "to_bus" | "carpool" | "walk_or_cycle" | "work_from_home")[];
+    };
     /** MemberIn */
     MemberIn: {
       /** Nickname */
@@ -514,6 +767,125 @@ export interface components {
       /** Conditions */
       conditions?: ("asthma" | "copd" | "heart" | "pregnant" | "allergies")[] | null;
     };
+    /** MemberPlan */
+    MemberPlan: {
+      /**
+       * Member Id
+       * Format: uuid
+       */
+      member_id: string;
+      /** Nickname */
+      nickname: string;
+      /**
+       * Age Band
+       * @enum {string}
+       */
+      age_band: "0_5" | "6_12" | "13_17" | "18_59" | "60_plus";
+      /**
+       * Sensitivity
+       * @enum {string}
+       */
+      sensitivity: "typical" | "raised" | "higher";
+      /**
+       * Date
+       * Format: date
+       * @description Local calendar date at the home area
+       */
+      date: string;
+      /**
+       * Max Risk
+       * @description Highest risk between 07:00 and 19:00
+       */
+      max_risk: ("low" | "moderate" | "high" | "very_high") | null;
+      /** Outdoor */
+      outdoor: ("ok" | "take_it_easy" | "shorten" | "avoid") | null;
+      /**
+       * Outdoor Scope
+       * @description best_window: the advice is for the cleanest window; day: no window left
+       */
+      outdoor_scope: ("best_window" | "day") | null;
+      /**
+       * Mask
+       * @enum {string}
+       */
+      mask:
+        "none_needed" | "optional" | "n95_advised" | "n95_child_fit" | "not_for_age" | "unknown";
+      /**
+       * Mask Upgrade
+       * @description Advice is an N95 but they usually wear less
+       */
+      mask_upgrade: boolean;
+      /**
+       * Mask Caution
+       * @description N95 advised for 60+, a heart/lung condition or pregnancy: wear it only if breathing stays comfortable, and ask a doctor first
+       */
+      mask_caution: boolean;
+      best_window: components["schemas"]["TimeWindow"] | null;
+      /** No Window Reason */
+      no_window_reason?: ("past" | "no_data") | null;
+      /** @description Worst 2 h of the day (keep windows shut) */
+      peak_window: components["schemas"]["TimeWindow"] | null;
+      /** Notes */
+      notes: (
+        | "outdoor_play_indoors"
+        | "follow_school_advisory"
+        | "work_from_home_if_possible"
+        | "commute_mask_quiet_roads"
+        | "car_windows_recirculate"
+        | "mask_while_waiting"
+        | "short_trip_away_from_traffic"
+      )[];
+      /** Indoor */
+      indoor: (
+        "windows_closed_peak" | "air_out_in_best_window" | "run_purifier" | "avoid_indoor_smoke"
+      )[];
+      /** Low Emission Tip */
+      low_emission_tip:
+        ("to_metro" | "to_bus" | "carpool" | "walk_or_cycle" | "work_from_home") | null;
+      exposure: components["schemas"]["ExposureEstimate"] | null;
+      /**
+       * Hourly
+       * @description Only on the single-member plan
+       * @default []
+       */
+      hourly: components["schemas"]["HourlyRisk"][];
+      /**
+       * Disclaimer
+       * @default true
+       * @constant
+       */
+      disclaimer: true;
+    };
+    /**
+     * MemberPlanResponse
+     * @description `GET /plans/{member_id}`: one member's plan with the hourly risk.
+     */
+    MemberPlanResponse: {
+      /**
+       * Day
+       * @enum {string}
+       */
+      day: "today" | "tomorrow";
+      /** Grid Cell */
+      grid_cell: string;
+      /** Timezone */
+      timezone: string;
+      /** Utc Offset Seconds */
+      utc_offset_seconds: number;
+      /**
+       * Source
+       * @enum {string}
+       */
+      source: "openaq" | "open_meteo";
+      /**
+       * Fetched At
+       * Format: date-time
+       */
+      fetched_at: string;
+      /** Is Stale */
+      is_stale: boolean;
+      plan: components["schemas"]["MemberPlan"];
+    };
     /**
      * NearbyPlace
      * @description Town or district for a ~11 km grid cell (OpenStreetMap). Names the area, not the user.
@@ -542,6 +914,42 @@ export interface components {
       /** Lon */
       lon: number;
     };
+    /**
+     * PlansResponse
+     * @description `GET /plans`: one plan per family member for the home area.
+     */
+    PlansResponse: {
+      /**
+       * Day
+       * @enum {string}
+       */
+      day: "today" | "tomorrow";
+      /**
+       * Date
+       * Format: date
+       */
+      date: string;
+      /** Grid Cell */
+      grid_cell: string;
+      /** Timezone */
+      timezone: string;
+      /** Utc Offset Seconds */
+      utc_offset_seconds: number;
+      /**
+       * Source
+       * @enum {string}
+       */
+      source: "openaq" | "open_meteo";
+      /**
+       * Fetched At
+       * Format: date-time
+       */
+      fetched_at: string;
+      /** Is Stale */
+      is_stale: boolean;
+      /** Members */
+      members: components["schemas"]["MemberPlan"][];
+    };
     /** PollutantValue */
     PollutantValue: {
       /**
@@ -561,6 +969,29 @@ export interface components {
       unit: "ugm3" | "mgm3";
       /** Sub Index */
       sub_index: number;
+    };
+    /** PurifierResult */
+    PurifierResult: {
+      /** Room M2 */
+      room_m2: number;
+      /** Height M */
+      height_m: number;
+      /** Cadr M3H */
+      cadr_m3h: number;
+      /** Volume M3 */
+      volume_m3: number;
+      /** Air Changes Per Hour */
+      air_changes_per_hour: number;
+      /**
+       * Minutes To Clean
+       * @description Minutes to remove ~90 % of particles
+       */
+      minutes_to_clean: number;
+      /**
+       * Rating
+       * @enum {string}
+       */
+      rating: "good" | "ok" | "undersized";
     };
     /**
      * ReversePlace
@@ -1041,6 +1472,202 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["Member"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  plans_plans_get: {
+    parameters: {
+      query?: {
+        /** @description today or tomorrow, at the home area */
+        day?: "today" | "tomorrow";
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PlansResponse"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  member_plan_plans__member_id__get: {
+    parameters: {
+      query?: {
+        /** @description today or tomorrow, at the home area */
+        day?: "today" | "tomorrow";
+      };
+      header?: never;
+      path: {
+        member_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["MemberPlanResponse"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  options_impact_options_get: {
+    parameters: {
+      query: {
+        /** @description The user's local date */
+        local_date: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ImpactOptions"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  record_action_impact_actions_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ActionIn"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ActionLog"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  summary_impact_summary_get: {
+    parameters: {
+      query: {
+        /** @description e.g. 2026-11 */
+        month: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ImpactSummary"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  purifier_time_purifier_get: {
+    parameters: {
+      query: {
+        room_m2: number;
+        cadr_m3h: number;
+        height_m?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PurifierResult"];
         };
       };
       /** @description Validation Error */

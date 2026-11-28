@@ -70,6 +70,9 @@ class HourlyAqi(BaseModel):
     aqi: int | None
     category: Category | None
     dominant_pollutant: Pollutant | None
+    pm25_ugm3: float | None = Field(
+        default=None, description="That hour's PM2.5 (µg/m³), used for exposure estimates"
+    )
 
 
 class HourlyWeather(BaseModel):

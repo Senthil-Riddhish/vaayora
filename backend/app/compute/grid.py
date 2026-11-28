@@ -30,3 +30,11 @@ def to_cell(lat: float, lon: float) -> GridCell:
     lat_index = min(math.floor(lat / CELL_DEG + 1e-9), 899)
     lon_index = min(math.floor(lon / CELL_DEG + 1e-9), 1799)
     return GridCell(lat_index, lon_index)
+
+
+def from_id(cell_id: str) -> GridCell:
+    """Inverse of `GridCell.id` ("286_772")."""
+    lat_index, lon_index = (int(part) for part in cell_id.split("_"))
+    if not (-900 <= lat_index <= 899 and -1800 <= lon_index <= 1799):
+        raise ValueError("grid cell out of range")
+    return GridCell(lat_index, lon_index)

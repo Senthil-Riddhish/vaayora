@@ -18,7 +18,7 @@ from uuid import UUID
 import asyncpg
 import httpx
 
-from app.compute.grid import GridCell, to_cell
+from app.compute.grid import from_id, to_cell
 from app.crypto import HealthCipher, HealthStorageUnavailable
 from app.db.family import FamilyRepo
 from app.errors import AppError
@@ -62,11 +62,6 @@ class IncompleteLocation(AppError):
     code = "validation_error"
 
 
-def _cell_from_id(cell_id: str) -> GridCell:
-    lat_index, lon_index = (int(part) for part in cell_id.split("_"))
-    return GridCell(lat_index, lon_index)
-
-
 def _check_conditions(age_band: str, conditions: Sequence[str]) -> None:
     if "pregnant" in conditions and age_band in CHILD_BANDS:
         raise ConditionNotApplicable("This option doesn't apply to this age group.")
@@ -97,7 +92,7 @@ class FamilyService:
             )
         home = None
         if row.home_grid_cell:
-            lat, lon = _cell_from_id(row.home_grid_cell).center
+            lat, lon = from_id(row.home_grid_cell).center
             home = HomeLocation(
                 label=row.home_label, grid_cell=row.home_grid_cell, lat=lat, lon=lon
             )

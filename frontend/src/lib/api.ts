@@ -27,6 +27,19 @@ export type AgeBand = Member["age_band"];
 export type CommuteMode = Member["commute_mode"];
 export type MaskType = Member["mask_type"];
 export type Condition = Member["conditions"][number];
+export type PlansResponse = Schemas["PlansResponse"];
+export type MemberPlan = Schemas["MemberPlan"];
+export type MemberPlanResponse = Schemas["MemberPlanResponse"];
+export type HourlyRisk = Schemas["HourlyRisk"];
+export type RiskLevel = NonNullable<MemberPlan["max_risk"]>;
+export type ImpactOptions = Schemas["ImpactOptions"];
+export type MemberImpact = Schemas["MemberImpact"];
+export type ImpactOption = Schemas["ImpactOption"];
+export type ImpactOptionCode = ImpactOption["option"];
+export type ActionLog = Schemas["ActionLog"];
+export type ImpactSummary = Schemas["ImpactSummary"];
+export type PurifierResult = Schemas["PurifierResult"];
+export type PlanDay = "today" | "tomorrow";
 
 /** Error codes the UI knows how to explain (anything else becomes "generic"). */
 const KNOWN_CODES = [
@@ -43,6 +56,10 @@ const KNOWN_CODES = [
   "condition_not_applicable",
   "account_delete_partial",
   "account_delete_unavailable",
+  "home_required",
+  "already_done",
+  "option_not_available",
+  "invalid_date",
 ] as const;
 export type ApiErrorCode = (typeof KNOWN_CODES)[number] | "network" | "generic";
 const KNOWN = new Set<string>(KNOWN_CODES);
@@ -127,6 +144,11 @@ export const api = {
       params: { ...coords(lat, lon), lang },
       signal,
     }),
+  purifier: (roomM2: number, cadrM3h: number, signal?: AbortSignal) =>
+    request<PurifierResult>("GET", "/purifier", {
+      params: { room_m2: String(roomM2), cadr_m3h: String(cadrM3h) },
+      signal,
+    }),
 };
 
 /** Signed-in routes. The token comes from the current Supabase session. */
@@ -153,6 +175,28 @@ export function accountApi(token: string | null) {
       request<Member>("PATCH", `/members/${encodeURIComponent(id)}`, { token, body: patch }),
     deleteMember: (id: string) =>
       request<undefined>("DELETE", `/members/${encodeURIComponent(id)}`, { token }),
+    plans: (day: PlanDay, signal?: AbortSignal) =>
+      request<PlansResponse>("GET", "/plans", { token, params: { day }, signal }),
+    memberPlan: (id: string, day: PlanDay, signal?: AbortSignal) =>
+      request<MemberPlanResponse>("GET", `/plans/${encodeURIComponent(id)}`, {
+        token,
+        params: { day },
+        signal,
+      }),
+    impactOptions: (localDate: string, signal?: AbortSignal) =>
+      request<ImpactOptions>("GET", "/impact/options", {
+        token,
+        params: { local_date: localDate },
+        signal,
+      }),
+    /** Only the choice is sent; the server computes the saving from the stored profile. */
+    recordAction: (memberId: string, option: ImpactOptionCode, localDate: string) =>
+      request<ActionLog>("POST", "/impact/actions", {
+        token,
+        body: { member_id: memberId, option, local_date: localDate },
+      }),
+    impactSummary: (month: string, signal?: AbortSignal) =>
+      request<ImpactSummary>("GET", "/impact/summary", { token, params: { month }, signal }),
   };
 }
 

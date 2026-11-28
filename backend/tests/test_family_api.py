@@ -2,9 +2,8 @@
 Supabase admin API. Focus: one user can never reach another's data, consent gates storage,
 health data is encrypted, and deleting an account leaves nothing behind."""
 
-import asyncio
 import uuid
-from collections.abc import AsyncIterator, Iterator
+from collections.abc import AsyncIterator
 
 import asyncpg
 import httpx
@@ -27,7 +26,6 @@ from tests.family_fixtures import (
     TEST_DATABASE_URL,
     auth,
     jwks,
-    schema_sql,
 )
 
 needs_db = pytest.mark.skipif(not TEST_DATABASE_URL, reason="set TEST_DATABASE_URL to run")
@@ -44,29 +42,6 @@ DAD = {
 
 async def no_sleep(_: float) -> None:
     return None
-
-
-@pytest.fixture(scope="session")
-def fresh_schema() -> Iterator[None]:
-    async def build() -> None:
-        conn = await asyncpg.connect(TEST_DATABASE_URL)
-        try:
-            await conn.execute(schema_sql())
-        finally:
-            await conn.close()
-
-    asyncio.run(build())
-    yield
-
-
-@pytest.fixture
-async def pool(fresh_schema: None) -> AsyncIterator[asyncpg.Pool]:
-    pool = await asyncpg.create_pool(
-        TEST_DATABASE_URL, min_size=1, max_size=4, statement_cache_size=0
-    )
-    await pool.execute("truncate auth.users cascade")
-    yield pool
-    await pool.close()
 
 
 async def new_user(pool: asyncpg.Pool) -> uuid.UUID:

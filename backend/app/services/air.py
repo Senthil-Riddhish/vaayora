@@ -276,12 +276,19 @@ def _hourly_aqi(series: HourlySeries, now: datetime) -> list[HourlyAqi]:
     hours: list[HourlyAqi] = []
     for i in range(start, len(series.times)):
         result = hourly_estimate_at(series, i)
+        pm25 = series.values_ugm3.get("pm2_5", [])
+        pm25_value = pm25[i] if i < len(pm25) else None
         hours.append(
             HourlyAqi(
                 time=series.times[i],
                 aqi=result.aqi if result else None,
                 category=result.category if result else None,
                 dominant_pollutant=result.dominant_pollutant if result else None,
+                pm25_ugm3=(
+                    round(pm25_value, 1)
+                    if pm25_value is not None and 0 <= pm25_value <= 2000
+                    else None
+                ),
             )
         )
     return hours

@@ -77,10 +77,10 @@ function me(): Me {
   };
 }
 
-const error = (code: string, status: number) =>
+export const error = (code: string, status: number) =>
   HttpResponse.json({ error: { code, message: code } }, { status });
 
-async function guard(request: Request, path: string) {
+export async function guard(request: Request, path: string) {
   const body: unknown =
     request.method === "GET" || request.method === "DELETE" ? undefined : await request.json();
   familyStore.requests.push({ method: request.method, path, body });

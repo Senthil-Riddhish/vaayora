@@ -5,7 +5,7 @@ import { cleanup } from "@testing-library/react";
 import { afterAll, afterEach, beforeAll, beforeEach } from "vitest";
 
 import i18n from "../i18n";
-import { resetFamilyStore, server } from "./server";
+import { resetFamilyStore, resetPlanStore, server } from "./server";
 
 // Any request without a handler fails the test (no real network in unit tests).
 beforeAll(() => server.listen({ onUnhandledFrame: "error" }));
@@ -38,4 +38,5 @@ afterEach(() => {
   cleanup();
   server.resetHandlers();
   resetFamilyStore();
+  resetPlanStore();
 });

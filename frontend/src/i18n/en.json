@@ -119,7 +119,24 @@
     "pageTitle": "Impact",
     "title": "Your impact",
     "emptyTitle": "Your impact will appear here",
-    "emptyBody": "Soon you will see the exposure you avoided and the emissions you saved."
+    "emptyBody": "Soon you will see the exposure you avoided and the emissions you saved.",
+    "intro": "Small changes to how your family travels cut the emissions that add to city smog. Savings are estimates of CO₂ using Indian emission factors.",
+    "travels": "{{mode}}, about {{km}} km a day",
+    "perDay": "About {{kg}} kg CO₂ saved a day",
+    "perMonth": "About {{kg}} kg a month on {{days}} travel days, what one tree takes up in about {{trees}} days",
+    "markDone": "Mark as done today",
+    "doneToday": "Done today",
+    "markDoneFor": "Mark as done today: {{option}}, {{name}}",
+    "noOptions": "Already low-emission travel. Nothing to change.",
+    "noTravel": "No daily travel added for this person.",
+    "summaryTitle": "This month",
+    "summary_one": "{{count}} action · about {{kg}} kg CO₂ saved",
+    "summary_other": "{{count}} actions · about {{kg}} kg CO₂ saved",
+    "summaryTrees": "That's what one tree takes up in about {{days}} days.",
+    "summaryEmpty": "Mark an option as done to start your monthly total.",
+    "optionsTitle": "Lower-emission choices",
+    "saved": "Saved: about {{kg}} kg CO₂ today.",
+    "factorsNote": "Distances are estimated from daily travel time. CO₂ factors: India GHG Program (road 2015, rail); the metro uses the suburban-rail factor as an estimate."
   },
   "settings": {
     "pageTitle": "Settings",
@@ -313,7 +330,11 @@
     "member_not_found": "This family member was not found. They may have been removed.",
     "condition_not_applicable": "One of the chosen health conditions doesn't apply to this age group.",
     "account_delete_partial": "Your data was deleted, but your sign-in could not be removed. Please try again.",
-    "account_delete_unavailable": "Account deletion isn't available right now. Please try again later."
+    "account_delete_unavailable": "Account deletion isn't available right now. Please try again later.",
+    "home_required": "Set your home area in Settings to see daily plans.",
+    "already_done": "You've already marked this as done today.",
+    "option_not_available": "That option no longer fits this person's travel. Refresh the page.",
+    "invalid_date": "Your device's date looks wrong. Check it and try again."
   },
   "setup": {
     "title": "Get advice for each person",
@@ -390,5 +411,132 @@
     "heart": "Heart disease",
     "pregnant": "Pregnant",
     "allergies": "Nose or eye allergies (hay fever)"
+  },
+  "risk": {
+    "low": "Low risk",
+    "moderate": "Moderate risk",
+    "high": "High risk",
+    "very_high": "Very high risk",
+    "unknown": "Risk not known yet"
+  },
+  "outdoor": {
+    "ok": "Outdoor time is fine",
+    "take_it_easy": "Outdoors is fine, but take it easy",
+    "shorten": "Keep outdoor time short and light",
+    "avoid": "Avoid going outdoors if you can"
+  },
+  "maskAdvice": {
+    "none_needed": "No mask needed",
+    "n95_advised": "Wear a well-fitted N95 outdoors",
+    "n95_child_fit": "A child-size N95 that fits well, outdoors",
+    "not_for_age": "Masks aren't advised under 6: keep outdoor time short instead",
+    "upgrade": "Cloth and surgical masks block little of the fine smoke.",
+    "optional": "A mask is optional; an N95 helps on long trips outdoors",
+    "unknown": "Check again when the forecast loads; on smoggy days wear an N95 outdoors",
+    "caution": "Wear it only if you can breathe comfortably in it. With a heart or lung condition, or in pregnancy, ask your doctor first."
+  },
+  "note": {
+    "outdoor_play_indoors": "Move sport, PE and play indoors today.",
+    "follow_school_advisory": "The air is severe: follow the school's advice on timings or closures.",
+    "work_from_home_if_possible": "The air is severe: work or study from home if you can.",
+    "commute_mask_quiet_roads": "On the way: wear the mask and pick quieter roads, away from heavy traffic.",
+    "car_windows_recirculate": "In the car: keep the windows up and the air on recirculate.",
+    "mask_while_waiting": "Wear the mask at stops and stations, where you wait in the open.",
+    "short_trip_away_from_traffic": "On the way: keep the trip short and stay away from busy roads (no mask under 6)."
+  },
+  "indoor": {
+    "windows_closed_peak": "Keep windows shut during the worst hours ({{start}}–{{end}}).",
+    "windows_closed": "Keep windows shut when the air is worst.",
+    "air_out_in_best_window": "Air out the home during the cleanest hours ({{start}}–{{end}}).",
+    "run_purifier": "Run an air purifier in the room you use most, with the door shut.",
+    "avoid_indoor_smoke": "Avoid smoke indoors: incense, mosquito coils, candles and deep frying."
+  },
+  "option": {
+    "to_metro": "Take the metro",
+    "to_bus": "Take the bus",
+    "carpool": "Share the car with one more person",
+    "walk_or_cycle": "Walk or cycle (short trip)",
+    "work_from_home": "Work or study from home today"
+  },
+  "plans": {
+    "titleToday": "Today for your family",
+    "titleTomorrow": "Tomorrow for your family",
+    "bestTime": "Best time out: {{start}}–{{end}}",
+    "noWindowPast": "No clean daytime window left today",
+    "noWindowData": "No daytime forecast yet",
+    "seePlan": "Full plan",
+    "seePlanFor": "Full plan for {{name}}",
+    "source": "Based on the forecast for your home area · {{source}}, updated {{clock}}",
+    "homeRequired": "Set your home area to get a daily plan for each person.",
+    "homeRequiredCta": "Set home area",
+    "noMembers": "Add family members to get a daily plan for each person.",
+    "addMembersCta": "Add family",
+    "sourceName": {
+      "open_meteo": "Open-Meteo",
+      "openaq": "OpenAQ"
+    }
+  },
+  "memberPlan": {
+    "pageTitle": "Daily plan",
+    "title": "{{name}}'s plan",
+    "back": "Back to family",
+    "dayLabel": "Plan for",
+    "whatToDo": "What to do",
+    "atHome": "At home",
+    "gettingAround": "Getting around",
+    "lowEmission": "Lower-emission choice: {{option}}",
+    "seeImpact": "See the impact",
+    "exposureTitle": "Smoke avoided",
+    "exposure": "Following this plan could mean breathing about {{pct}}% less fine smoke than a usual day (about {{ug}} µg of PM2.5).",
+    "exposureNone": "Nothing to compare yet: add travel or outdoor time to this person's profile.",
+    "exposureNote": "Estimate from the forecast, typical breathing rates and how well masks fit in real life.",
+    "hourlyTitle": "Risk hour by hour",
+    "hourlySummary": "Highest risk {{when}}: {{risk}}.",
+    "chartLabel": "Bar chart of {{name}}'s risk for each hour",
+    "tableCaption": "{{name}}'s risk for each hour",
+    "colTime": "Time",
+    "colAqi": "Hourly AQI (estimate)",
+    "colRisk": "Risk",
+    "notFound": "This family member was not found.",
+    "peakWindow": "Worst air: {{start}}–{{end}}",
+    "exposureZero": "Your usual day already matches this plan.",
+    "viewLabel": "Risk chart view",
+    "summaryPeak": "Worst air {{start}}–{{end}}.",
+    "summaryBest": "Best time out {{start}}–{{end}}.",
+    "legend": "Taller, darker bars mean higher risk."
+  },
+  "disclaimer": {
+    "text": "General guidance, not medical advice. See a doctor if breathing gets hard, there is chest pain, or symptoms get worse. In an emergency, call 112."
+  },
+  "purifier": {
+    "title": "Air purifier calculator",
+    "body": "How long does a purifier take to clean a room? Pick your room and purifier, or enter the numbers from the box.",
+    "roomLegend": "Room size",
+    "roomSmall": "Small (10 m²)",
+    "roomMedium": "Medium (15 m²)",
+    "roomLarge": "Large (25 m²)",
+    "custom": "Other",
+    "roomCustom": "Room floor area (m²)",
+    "roomInvalid": "Enter a floor area from 3 to 200 m².",
+    "cadrLegend": "Purifier strength (CADR)",
+    "cadrSmall": "Small (150 m³/h)",
+    "cadrMedium": "Medium (250 m³/h)",
+    "cadrLarge": "Large (400 m³/h)",
+    "cadrCustom": "Smoke CADR from the box (m³/h)",
+    "cadrHint": "If the box shows cfm, multiply by 1.7 to get m³/h.",
+    "cadrInvalid": "Enter a CADR from 10 to 3000 m³/h.",
+    "submit": "Calculate",
+    "result": "About {{minutes}} minutes to remove most fine particles (90%).",
+    "ach": "{{ach}} air changes an hour",
+    "rating_good": "Right size for this room",
+    "rating_ok": "Works, but slowly",
+    "rating_undersized": "Too small for this room: it will struggle on smoggy days",
+    "note": "Assumes doors and windows are shut. Real rooms take a little longer."
+  },
+  "outdoorWindow": {
+    "ok": "Fine to go out during the best time below",
+    "take_it_easy": "Go out during the best time, but take it easy",
+    "shorten": "Even at the best time, keep it short and light",
+    "avoid": "Even at the best time, avoid going out if you can"
   }
 }

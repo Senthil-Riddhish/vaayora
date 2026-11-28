@@ -561,10 +561,357 @@
           }
         }
       }
+    },
+    "/plans": {
+      "get": {
+        "tags": ["plans"],
+        "summary": "Plans",
+        "description": "One plan per family member: mask, outdoor advice, best window, tips, exposure avoided.",
+        "operationId": "plans_plans_get",
+        "parameters": [
+          {
+            "name": "day",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": ["today", "tomorrow"],
+              "type": "string",
+              "description": "today or tomorrow, at the home area",
+              "default": "today",
+              "title": "Day"
+            },
+            "description": "today or tomorrow, at the home area"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlansResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/plans/{member_id}": {
+      "get": {
+        "tags": ["plans"],
+        "summary": "Member Plan",
+        "description": "One member's plan with the hourly risk (for the chart).",
+        "operationId": "member_plan_plans__member_id__get",
+        "parameters": [
+          {
+            "name": "member_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Member Id"
+            }
+          },
+          {
+            "name": "day",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": ["today", "tomorrow"],
+              "type": "string",
+              "description": "today or tomorrow, at the home area",
+              "default": "today",
+              "title": "Day"
+            },
+            "description": "today or tomorrow, at the home area"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemberPlanResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/impact/options": {
+      "get": {
+        "tags": ["impact"],
+        "summary": "Options",
+        "operationId": "options_impact_options_get",
+        "parameters": [
+          {
+            "name": "local_date",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "description": "The user's local date",
+              "title": "Local Date"
+            },
+            "description": "The user's local date"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImpactOptions"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/impact/actions": {
+      "post": {
+        "tags": ["impact"],
+        "summary": "Record Action",
+        "description": "Saves the action; the CO₂ saving is recomputed by the server from the profile.",
+        "operationId": "record_action_impact_actions_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ActionIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActionLog"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/impact/summary": {
+      "get": {
+        "tags": ["impact"],
+        "summary": "Summary",
+        "operationId": "summary_impact_summary_get",
+        "parameters": [
+          {
+            "name": "month",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}$",
+              "description": "e.g. 2026-11",
+              "title": "Month"
+            },
+            "description": "e.g. 2026-11"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImpactSummary"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/purifier": {
+      "get": {
+        "tags": ["impact"],
+        "summary": "Purifier Time",
+        "description": "Minutes for a purifier (CADR, m³/h) to remove ~90 % of particles from a room.",
+        "operationId": "purifier_time_purifier_get",
+        "parameters": [
+          {
+            "name": "room_m2",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "number",
+              "maximum": 200.0,
+              "minimum": 3.0,
+              "title": "Room M2"
+            }
+          },
+          {
+            "name": "cadr_m3h",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "number",
+              "maximum": 3000.0,
+              "minimum": 10.0,
+              "title": "Cadr M3H"
+            }
+          },
+          {
+            "name": "height_m",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "number",
+              "maximum": 6.0,
+              "minimum": 2.0,
+              "default": 2.8,
+              "title": "Height M"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PurifierResult"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
     "schemas": {
+      "ActionIn": {
+        "properties": {
+          "member_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Member Id"
+          },
+          "option": {
+            "type": "string",
+            "enum": ["to_metro", "to_bus", "carpool", "walk_or_cycle", "work_from_home"],
+            "title": "Option"
+          },
+          "local_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Local Date",
+            "description": "The user's local date (within a day of UTC today)"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": ["member_id", "option", "local_date"],
+        "title": "ActionIn"
+      },
+      "ActionLog": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "member_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Member Id"
+          },
+          "option": {
+            "type": "string",
+            "enum": ["to_metro", "to_bus", "carpool", "walk_or_cycle", "work_from_home"],
+            "title": "Option"
+          },
+          "local_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Local Date"
+          },
+          "co2_kg": {
+            "type": "number",
+            "title": "Co2 Kg"
+          }
+        },
+        "type": "object",
+        "required": ["id", "member_id", "option", "local_date", "co2_kg"],
+        "title": "ActionLog"
+      },
       "AqiReading": {
         "properties": {
           "aqi": {
@@ -763,6 +1110,32 @@
         "required": ["date", "max_aqi", "max_category", "best_window"],
         "title": "DayOutlook"
       },
+      "ExposureEstimate": {
+        "properties": {
+          "usual_ug": {
+            "type": "number",
+            "title": "Usual Ug"
+          },
+          "planned_ug": {
+            "type": "number",
+            "title": "Planned Ug"
+          },
+          "avoided_ug": {
+            "type": "number",
+            "title": "Avoided Ug"
+          },
+          "avoided_pct": {
+            "type": "integer",
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Avoided Pct"
+          }
+        },
+        "type": "object",
+        "required": ["usual_ug", "planned_ug", "avoided_ug", "avoided_pct"],
+        "title": "ExposureEstimate",
+        "description": "Inhaled PM2.5 on a usual day vs. following the plan (µg). An estimate, shown as \"about\"."
+      },
       "Forecast": {
         "properties": {
           "grid_cell": {
@@ -937,12 +1310,71 @@
               }
             ],
             "title": "Dominant Pollutant"
+          },
+          "pm25_ugm3": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pm25 Ugm3",
+            "description": "That hour's PM2.5 (µg/m³), used for exposure estimates"
           }
         },
         "type": "object",
         "required": ["time", "aqi", "category", "dominant_pollutant"],
         "title": "HourlyAqi",
         "description": "Hourly estimate: that hour's concentrations on the CPCB scale (not 24-h averaged)."
+      },
+      "HourlyRisk": {
+        "properties": {
+          "time": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Time"
+          },
+          "aqi": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aqi"
+          },
+          "category": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": ["good", "satisfactory", "moderate", "poor", "very_poor", "severe"]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category"
+          },
+          "risk": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": ["low", "moderate", "high", "very_high"]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Risk"
+          }
+        },
+        "type": "object",
+        "required": ["time", "aqi", "category", "risk"],
+        "title": "HourlyRisk"
       },
       "HourlyWeather": {
         "properties": {
@@ -988,6 +1420,73 @@
         "type": "object",
         "required": ["time", "temperature_c", "wind_kmh", "boundary_layer_m"],
         "title": "HourlyWeather"
+      },
+      "ImpactOption": {
+        "properties": {
+          "option": {
+            "type": "string",
+            "enum": ["to_metro", "to_bus", "carpool", "walk_or_cycle", "work_from_home"],
+            "title": "Option"
+          },
+          "co2_kg_day": {
+            "type": "number",
+            "title": "Co2 Kg Day"
+          },
+          "co2_kg_month": {
+            "type": "number",
+            "title": "Co2 Kg Month"
+          },
+          "tree_days_month": {
+            "type": "integer",
+            "title": "Tree Days Month",
+            "description": "Days of one tree's CO₂ uptake (monthly saving)"
+          }
+        },
+        "type": "object",
+        "required": ["option", "co2_kg_day", "co2_kg_month", "tree_days_month"],
+        "title": "ImpactOption"
+      },
+      "ImpactOptions": {
+        "properties": {
+          "members": {
+            "items": {
+              "$ref": "#/components/schemas/MemberImpact"
+            },
+            "type": "array",
+            "title": "Members"
+          },
+          "days_per_month": {
+            "type": "integer",
+            "title": "Days Per Month"
+          }
+        },
+        "type": "object",
+        "required": ["members", "days_per_month"],
+        "title": "ImpactOptions"
+      },
+      "ImpactSummary": {
+        "properties": {
+          "month": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}$",
+            "title": "Month"
+          },
+          "co2_kg": {
+            "type": "number",
+            "title": "Co2 Kg"
+          },
+          "actions": {
+            "type": "integer",
+            "title": "Actions"
+          },
+          "tree_days": {
+            "type": "integer",
+            "title": "Tree Days"
+          }
+        },
+        "type": "object",
+        "required": ["month", "co2_kg", "actions", "tree_days"],
+        "title": "ImpactSummary"
       },
       "Me": {
         "properties": {
@@ -1109,6 +1608,48 @@
           "created_at"
         ],
         "title": "Member"
+      },
+      "MemberImpact": {
+        "properties": {
+          "member_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Member Id"
+          },
+          "nickname": {
+            "type": "string",
+            "title": "Nickname"
+          },
+          "commute_mode": {
+            "type": "string",
+            "enum": ["walk", "cycle", "bus", "metro", "car", "two_wheeler", "none"],
+            "title": "Commute Mode"
+          },
+          "distance_km": {
+            "type": "number",
+            "title": "Distance Km",
+            "description": "About, from daily travel minutes x typical speed"
+          },
+          "options": {
+            "items": {
+              "$ref": "#/components/schemas/ImpactOption"
+            },
+            "type": "array",
+            "title": "Options"
+          },
+          "done_today": {
+            "items": {
+              "type": "string",
+              "enum": ["to_metro", "to_bus", "carpool", "walk_or_cycle", "work_from_home"]
+            },
+            "type": "array",
+            "title": "Done Today",
+            "default": []
+          }
+        },
+        "type": "object",
+        "required": ["member_id", "nickname", "commute_mode", "distance_km", "options"],
+        "title": "MemberImpact"
       },
       "MemberIn": {
         "properties": {
@@ -1264,6 +1805,266 @@
         "type": "object",
         "title": "MemberPatch"
       },
+      "MemberPlan": {
+        "properties": {
+          "member_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Member Id"
+          },
+          "nickname": {
+            "type": "string",
+            "title": "Nickname"
+          },
+          "age_band": {
+            "type": "string",
+            "enum": ["0_5", "6_12", "13_17", "18_59", "60_plus"],
+            "title": "Age Band"
+          },
+          "sensitivity": {
+            "type": "string",
+            "enum": ["typical", "raised", "higher"],
+            "title": "Sensitivity"
+          },
+          "date": {
+            "type": "string",
+            "format": "date",
+            "title": "Date",
+            "description": "Local calendar date at the home area"
+          },
+          "max_risk": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": ["low", "moderate", "high", "very_high"]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Risk",
+            "description": "Highest risk between 07:00 and 19:00"
+          },
+          "outdoor": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": ["ok", "take_it_easy", "shorten", "avoid"]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outdoor"
+          },
+          "outdoor_scope": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": ["best_window", "day"]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outdoor Scope",
+            "description": "best_window: the advice is for the cleanest window; day: no window left"
+          },
+          "mask": {
+            "type": "string",
+            "enum": [
+              "none_needed",
+              "optional",
+              "n95_advised",
+              "n95_child_fit",
+              "not_for_age",
+              "unknown"
+            ],
+            "title": "Mask"
+          },
+          "mask_upgrade": {
+            "type": "boolean",
+            "title": "Mask Upgrade",
+            "description": "Advice is an N95 but they usually wear less"
+          },
+          "mask_caution": {
+            "type": "boolean",
+            "title": "Mask Caution",
+            "description": "N95 advised for 60+, a heart/lung condition or pregnancy: wear it only if breathing stays comfortable, and ask a doctor first"
+          },
+          "best_window": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TimeWindow"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "no_window_reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": ["past", "no_data"]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "No Window Reason"
+          },
+          "peak_window": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TimeWindow"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Worst 2 h of the day (keep windows shut)"
+          },
+          "notes": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "outdoor_play_indoors",
+                "follow_school_advisory",
+                "work_from_home_if_possible",
+                "commute_mask_quiet_roads",
+                "car_windows_recirculate",
+                "mask_while_waiting",
+                "short_trip_away_from_traffic"
+              ]
+            },
+            "type": "array",
+            "title": "Notes"
+          },
+          "indoor": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "windows_closed_peak",
+                "air_out_in_best_window",
+                "run_purifier",
+                "avoid_indoor_smoke"
+              ]
+            },
+            "type": "array",
+            "title": "Indoor"
+          },
+          "low_emission_tip": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": ["to_metro", "to_bus", "carpool", "walk_or_cycle", "work_from_home"]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Low Emission Tip"
+          },
+          "exposure": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExposureEstimate"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "hourly": {
+            "items": {
+              "$ref": "#/components/schemas/HourlyRisk"
+            },
+            "type": "array",
+            "title": "Hourly",
+            "description": "Only on the single-member plan",
+            "default": []
+          },
+          "disclaimer": {
+            "type": "boolean",
+            "const": true,
+            "title": "Disclaimer",
+            "default": true
+          }
+        },
+        "type": "object",
+        "required": [
+          "member_id",
+          "nickname",
+          "age_band",
+          "sensitivity",
+          "date",
+          "max_risk",
+          "outdoor",
+          "outdoor_scope",
+          "mask",
+          "mask_upgrade",
+          "mask_caution",
+          "best_window",
+          "peak_window",
+          "notes",
+          "indoor",
+          "low_emission_tip",
+          "exposure"
+        ],
+        "title": "MemberPlan"
+      },
+      "MemberPlanResponse": {
+        "properties": {
+          "day": {
+            "type": "string",
+            "enum": ["today", "tomorrow"],
+            "title": "Day"
+          },
+          "grid_cell": {
+            "type": "string",
+            "title": "Grid Cell"
+          },
+          "timezone": {
+            "type": "string",
+            "title": "Timezone"
+          },
+          "utc_offset_seconds": {
+            "type": "integer",
+            "title": "Utc Offset Seconds"
+          },
+          "source": {
+            "type": "string",
+            "enum": ["openaq", "open_meteo"],
+            "title": "Source"
+          },
+          "fetched_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Fetched At"
+          },
+          "is_stale": {
+            "type": "boolean",
+            "title": "Is Stale"
+          },
+          "plan": {
+            "$ref": "#/components/schemas/MemberPlan"
+          }
+        },
+        "type": "object",
+        "required": [
+          "day",
+          "grid_cell",
+          "timezone",
+          "utc_offset_seconds",
+          "source",
+          "fetched_at",
+          "is_stale",
+          "plan"
+        ],
+        "title": "MemberPlanResponse",
+        "description": "`GET /plans/{member_id}`: one member's plan with the hourly risk."
+      },
       "NearbyPlace": {
         "properties": {
           "name": {
@@ -1340,6 +2141,67 @@
         "title": "Place",
         "description": "`GET /geo/search` result."
       },
+      "PlansResponse": {
+        "properties": {
+          "day": {
+            "type": "string",
+            "enum": ["today", "tomorrow"],
+            "title": "Day"
+          },
+          "date": {
+            "type": "string",
+            "format": "date",
+            "title": "Date"
+          },
+          "grid_cell": {
+            "type": "string",
+            "title": "Grid Cell"
+          },
+          "timezone": {
+            "type": "string",
+            "title": "Timezone"
+          },
+          "utc_offset_seconds": {
+            "type": "integer",
+            "title": "Utc Offset Seconds"
+          },
+          "source": {
+            "type": "string",
+            "enum": ["openaq", "open_meteo"],
+            "title": "Source"
+          },
+          "fetched_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Fetched At"
+          },
+          "is_stale": {
+            "type": "boolean",
+            "title": "Is Stale"
+          },
+          "members": {
+            "items": {
+              "$ref": "#/components/schemas/MemberPlan"
+            },
+            "type": "array",
+            "title": "Members"
+          }
+        },
+        "type": "object",
+        "required": [
+          "day",
+          "date",
+          "grid_cell",
+          "timezone",
+          "utc_offset_seconds",
+          "source",
+          "fetched_at",
+          "is_stale",
+          "members"
+        ],
+        "title": "PlansResponse",
+        "description": "`GET /plans`: one plan per family member for the home area."
+      },
       "PollutantValue": {
         "properties": {
           "pollutant": {
@@ -1365,6 +2227,51 @@
         "type": "object",
         "required": ["pollutant", "concentration", "unit", "sub_index"],
         "title": "PollutantValue"
+      },
+      "PurifierResult": {
+        "properties": {
+          "room_m2": {
+            "type": "number",
+            "title": "Room M2"
+          },
+          "height_m": {
+            "type": "number",
+            "title": "Height M"
+          },
+          "cadr_m3h": {
+            "type": "number",
+            "title": "Cadr M3H"
+          },
+          "volume_m3": {
+            "type": "number",
+            "title": "Volume M3"
+          },
+          "air_changes_per_hour": {
+            "type": "number",
+            "title": "Air Changes Per Hour"
+          },
+          "minutes_to_clean": {
+            "type": "integer",
+            "title": "Minutes To Clean",
+            "description": "Minutes to remove ~90 % of particles"
+          },
+          "rating": {
+            "type": "string",
+            "enum": ["good", "ok", "undersized"],
+            "title": "Rating"
+          }
+        },
+        "type": "object",
+        "required": [
+          "room_m2",
+          "height_m",
+          "cadr_m3h",
+          "volume_m3",
+          "air_changes_per_hour",
+          "minutes_to_clean",
+          "rating"
+        ],
+        "title": "PurifierResult"
       },
       "ReversePlace": {
         "properties": {

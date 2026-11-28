@@ -57,6 +57,8 @@ describe("translations", () => {
       "forecast.noData",
       "advice.bestTimeValue",
       "forecast.colAqi",
+      "plans.sourceName.open_meteo",
+      "plans.sourceName.openaq",
     ]);
     const latinOnly = Object.entries(hiKeys).filter(
       ([key, value]) => !allowedLatin.has(key) && !/[ऀ-ॿ]/.test(value),
