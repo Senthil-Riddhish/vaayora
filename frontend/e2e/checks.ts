@@ -11,7 +11,15 @@ interface AxeResult {
 /** WCAG 2.2 A/AA rules from axe-core: the page must have no violations. */
 export async function expectAccessible(page: Page, label: string) {
   // Colours mid-transition (e.g. a just-clicked toggle) would be measured wrongly: settle first.
-  await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
+  // Endless ones (loading placeholders that pulse) are left alone.
+  await page.evaluate(() =>
+    Promise.all(
+      document
+        .getAnimations()
+        .filter((a) => a.effect?.getComputedTiming().iterations !== Infinity)
+        .map((a) => a.finished),
+    ),
+  );
   await page.addScriptTag({ path: axePath });
   const violations = await page.evaluate(async () => {
     const axe = (window as unknown as { axe: { run: (...args: unknown[]) => Promise<AxeResult> } })

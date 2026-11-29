@@ -7,9 +7,10 @@ from fastapi import APIRouter, Depends, Query
 
 from app.api.deps import air_service
 from app.compute.grid import to_cell
-from app.models.air import AqiReading, Forecast
+from app.errors import AppError
+from app.models.air import AirMap, AqiReading, Forecast
 from app.ratelimit import rate_limit
-from app.services.air import AirService
+from app.services.air import AirService, in_india
 
 router = APIRouter(prefix="/aqi", tags=["air quality"])
 
@@ -31,3 +32,22 @@ async def forecast(
 ) -> Forecast:
     """Next 72 hours of Indian AQI and weather, plus a daily outlook with the cleanest window."""
     return await service.forecast(to_cell(lat, lon))
+
+
+class OutsideCoverage(AppError):
+    status_code = 422
+    code = "outside_coverage"
+
+
+@router.get(
+    "/map",
+    dependencies=[Depends(rate_limit("aqi")), Depends(rate_limit("aqi_map"))],
+)
+async def air_map(
+    lat: Lat, lon: Lon, service: Annotated[AirService, Depends(air_service)]
+) -> AirMap:
+    """The air around a place for the map: a 5 x 5 block of ~11 km cells with the hourly AQI
+    estimate (next 72 h), the worst and cleanest cell each hour, the wind and nearby monitors."""
+    if not in_india(lat, lon):
+        raise OutsideCoverage("The air map covers India.")
+    return await service.area_map(to_cell(lat, lon))

@@ -80,6 +80,9 @@ class HourlyWeather(BaseModel):
     temperature_c: float | None
     wind_kmh: float | None
     boundary_layer_m: float | None
+    wind_from_deg: float | None = Field(
+        default=None, description="Direction the wind blows FROM (meteorological, 0 = north)"
+    )
 
 
 class TimeWindow(BaseModel):
@@ -139,3 +142,76 @@ class Place(BaseModel):
     country_code: str | None = None
     lat: float
     lon: float
+
+
+# ---- Air map (`GET /aqi/map`) -------------------------------------------------------------------
+
+Direction = Literal["n", "ne", "e", "se", "s", "sw", "w", "nw"]
+
+
+class MapCell(BaseModel):
+    """One ~11 km cell of the 5 x 5 block around the chosen place."""
+
+    grid_cell: str
+    lat: float = Field(description="Cell centre")
+    lon: float
+    bounds: tuple[float, float, float, float] = Field(description="south, west, north, east")
+    row: int = Field(ge=-2, le=2, description="-2 south ... 2 north")
+    col: int = Field(ge=-2, le=2, description="-2 west ... 2 east")
+    direction: Direction | None = Field(description="From the chosen place; null for itself")
+    distance_km: float
+    aqi: list[int | None] = Field(description="Hourly estimate, aligned with `AirMap.times`")
+    category: list[Category | None]
+
+
+class MapStation(BaseModel):
+    """A ground monitor's latest hourly PM2.5 (not an official AQI: that needs 24 h)."""
+
+    id: int
+    name: str
+    lat: float
+    lon: float
+    distance_km: float
+    direction: Direction | None
+    pm25_ugm3: float
+    observed_at: datetime
+    is_stale: bool = Field(description="Older than 2 hours")
+
+
+class MapWind(BaseModel):
+    time: datetime
+    speed_kmh: float | None
+    from_deg: float | None = Field(description="Blows from (0 = north, 90 = east)")
+    towards: Direction | None = Field(description="Where it moves polluted air; null when calm")
+    calm: bool = Field(default=False, description="Under 3 km/h: pollution tends to build up")
+
+
+class MapHourSummary(BaseModel):
+    """Computed per hour by code: where the air is worst and cleanest in the block."""
+
+    worst: int | None = Field(description="Index into `cells`")
+    cleanest: int | None
+    same_category: bool = Field(
+        description="About the same everywhere: one category, or a spread under 15 AQI points"
+    )
+
+
+class AirMap(BaseModel):
+    center_cell: str
+    center_index: int
+    timezone: str
+    utc_offset_seconds: int
+    times: list[datetime]
+    cells: list[MapCell]
+    summaries: list[MapHourSummary] = Field(description="One per entry of `times`")
+    wind: list[MapWind] = Field(description="Centre cell, one per entry of `times`")
+    stations: list[MapStation]
+    stations_available: bool = Field(description="False when the station service failed")
+    model_detail_km: int = Field(
+        default=44, description="The air model's grid (CAMS global, ~0.4°): squares share values"
+    )
+    source: Source = "open_meteo"
+    method: Literal["hourly_estimate"] = "hourly_estimate"
+    station_source: Literal["openaq"] = "openaq"
+    fetched_at: datetime
+    is_stale: bool

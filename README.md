@@ -104,6 +104,7 @@ of the above, plus a gitleaks secret scan, on every pull request.
 | `GET /health` | Light check, no database (used to wake the server) |
 | `GET /geo/search`, `GET /geo/reverse` | Place search and "near you" names |
 | `GET /aqi/current`, `GET /aqi/forecast` | AQI now and the hourly forecast for a grid cell |
+| `GET /aqi/map` | The air around a place: 5 × 5 squares of ~11 km, next 72 h, wind, nearby monitors |
 | `GET /me`, `PUT /me/consent`, `PUT /me/settings`, `DELETE /me` | Account, consent, settings, delete everything (asks for the password again) |
 | `GET/POST /members`, `GET/PATCH/DELETE /members/{id}` | Family members |
 | `GET /plans`, `GET /plans/{member_id}` | Daily plans, today or tomorrow (the full plan adds the usual day, 5-day outlook and hourly risk) |

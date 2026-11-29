@@ -17,7 +17,7 @@ import type {
   RoutineAdvice,
   StoryResponse,
 } from "../src/lib/api";
-import { makeForecast, makeReading, PLACES } from "../src/test/airFixtures";
+import { makeAirMap, makeForecast, makeReading, PLACES } from "../src/test/airFixtures";
 
 export const API = "http://api.e2e.test";
 // A reserved .test name: anything the routes miss can never reach a real server.
@@ -217,6 +217,19 @@ export async function installFakeBackend(page: Page, options: Options = {}) {
     });
 
   // ---- Supabase sign-in ------------------------------------------------------------------
+  // Map tiles: a plain local style instead of OpenFreeMap, so journeys never touch the network.
+  await page.route("https://tiles.openfreemap.org/**", (route) =>
+    route.request().url().includes("/styles/")
+      ? route.fulfill({
+          contentType: "application/json",
+          body: JSON.stringify({
+            version: 8,
+            sources: {},
+            layers: [{ id: "bg", type: "background", paint: { "background-color": "#f7f7f7" } }],
+          }),
+        })
+      : route.abort(),
+  );
   await page.route(`${SUPABASE}/**`, async (route) => {
     const request = route.request();
     if (request.method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors });
@@ -267,6 +280,7 @@ export async function installFakeBackend(page: Page, options: Options = {}) {
     // Public air data
     if (path === "/aqi/current") return json(route, makeReading());
     if (path === "/aqi/forecast") return json(route, makeForecast());
+    if (path === "/aqi/map") return json(route, makeAirMap());
     if (path === "/geo/search") {
       const q = (url.searchParams.get("q") ?? "").toLowerCase();
       return json(

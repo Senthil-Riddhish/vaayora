@@ -268,6 +268,64 @@
         }
       }
     },
+    "/aqi/map": {
+      "get": {
+        "tags": ["air quality"],
+        "summary": "Air Map",
+        "description": "The air around a place for the map: a 5 x 5 block of ~11 km cells with the hourly AQI\nestimate (next 72 h), the worst and cleanest cell each hour, the wind and nearby monitors.",
+        "operationId": "air_map_aqi_map_get",
+        "parameters": [
+          {
+            "name": "lat",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "number",
+              "maximum": 90,
+              "minimum": -90,
+              "description": "Latitude",
+              "title": "Lat"
+            },
+            "description": "Latitude"
+          },
+          {
+            "name": "lon",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "number",
+              "maximum": 180,
+              "minimum": -180,
+              "description": "Longitude",
+              "title": "Lon"
+            },
+            "description": "Longitude"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AirMap"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/me": {
       "get": {
         "tags": ["account"],
@@ -1097,6 +1155,118 @@
         "type": "object",
         "required": ["id", "member_id", "option", "local_date", "co2_kg"],
         "title": "ActionLog"
+      },
+      "AirMap": {
+        "properties": {
+          "center_cell": {
+            "type": "string",
+            "title": "Center Cell"
+          },
+          "center_index": {
+            "type": "integer",
+            "title": "Center Index"
+          },
+          "timezone": {
+            "type": "string",
+            "title": "Timezone"
+          },
+          "utc_offset_seconds": {
+            "type": "integer",
+            "title": "Utc Offset Seconds"
+          },
+          "times": {
+            "items": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "type": "array",
+            "title": "Times"
+          },
+          "cells": {
+            "items": {
+              "$ref": "#/components/schemas/MapCell"
+            },
+            "type": "array",
+            "title": "Cells"
+          },
+          "summaries": {
+            "items": {
+              "$ref": "#/components/schemas/MapHourSummary"
+            },
+            "type": "array",
+            "title": "Summaries",
+            "description": "One per entry of `times`"
+          },
+          "wind": {
+            "items": {
+              "$ref": "#/components/schemas/MapWind"
+            },
+            "type": "array",
+            "title": "Wind",
+            "description": "Centre cell, one per entry of `times`"
+          },
+          "stations": {
+            "items": {
+              "$ref": "#/components/schemas/MapStation"
+            },
+            "type": "array",
+            "title": "Stations"
+          },
+          "stations_available": {
+            "type": "boolean",
+            "title": "Stations Available",
+            "description": "False when the station service failed"
+          },
+          "model_detail_km": {
+            "type": "integer",
+            "title": "Model Detail Km",
+            "description": "The air model's grid (CAMS global, ~0.4°): squares share values",
+            "default": 44
+          },
+          "source": {
+            "type": "string",
+            "enum": ["openaq", "open_meteo"],
+            "title": "Source",
+            "default": "open_meteo"
+          },
+          "method": {
+            "type": "string",
+            "const": "hourly_estimate",
+            "title": "Method",
+            "default": "hourly_estimate"
+          },
+          "station_source": {
+            "type": "string",
+            "const": "openaq",
+            "title": "Station Source",
+            "default": "openaq"
+          },
+          "fetched_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Fetched At"
+          },
+          "is_stale": {
+            "type": "boolean",
+            "title": "Is Stale"
+          }
+        },
+        "type": "object",
+        "required": [
+          "center_cell",
+          "center_index",
+          "timezone",
+          "utc_offset_seconds",
+          "times",
+          "cells",
+          "summaries",
+          "wind",
+          "stations",
+          "stations_available",
+          "fetched_at",
+          "is_stale"
+        ],
+        "title": "AirMap"
       },
       "AqiReading": {
         "properties": {
@@ -1965,6 +2135,18 @@
               }
             ],
             "title": "Boundary Layer M"
+          },
+          "wind_from_deg": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Wind From Deg",
+            "description": "Direction the wind blows FROM (meteorological, 0 = north)"
           }
         },
         "type": "object",
@@ -2037,6 +2219,274 @@
         "type": "object",
         "required": ["month", "co2_kg", "actions", "tree_days"],
         "title": "ImpactSummary"
+      },
+      "MapCell": {
+        "properties": {
+          "grid_cell": {
+            "type": "string",
+            "title": "Grid Cell"
+          },
+          "lat": {
+            "type": "number",
+            "title": "Lat",
+            "description": "Cell centre"
+          },
+          "lon": {
+            "type": "number",
+            "title": "Lon"
+          },
+          "bounds": {
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "type": "array",
+            "maxItems": 4,
+            "minItems": 4,
+            "title": "Bounds",
+            "description": "south, west, north, east"
+          },
+          "row": {
+            "type": "integer",
+            "maximum": 2.0,
+            "minimum": -2.0,
+            "title": "Row",
+            "description": "-2 south ... 2 north"
+          },
+          "col": {
+            "type": "integer",
+            "maximum": 2.0,
+            "minimum": -2.0,
+            "title": "Col",
+            "description": "-2 west ... 2 east"
+          },
+          "direction": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": ["n", "ne", "e", "se", "s", "sw", "w", "nw"]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Direction",
+            "description": "From the chosen place; null for itself"
+          },
+          "distance_km": {
+            "type": "number",
+            "title": "Distance Km"
+          },
+          "aqi": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Aqi",
+            "description": "Hourly estimate, aligned with `AirMap.times`"
+          },
+          "category": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": ["good", "satisfactory", "moderate", "poor", "very_poor", "severe"]
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Category"
+          }
+        },
+        "type": "object",
+        "required": [
+          "grid_cell",
+          "lat",
+          "lon",
+          "bounds",
+          "row",
+          "col",
+          "direction",
+          "distance_km",
+          "aqi",
+          "category"
+        ],
+        "title": "MapCell",
+        "description": "One ~11 km cell of the 5 x 5 block around the chosen place."
+      },
+      "MapHourSummary": {
+        "properties": {
+          "worst": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Worst",
+            "description": "Index into `cells`"
+          },
+          "cleanest": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cleanest"
+          },
+          "same_category": {
+            "type": "boolean",
+            "title": "Same Category",
+            "description": "About the same everywhere: one category, or a spread under 15 AQI points"
+          }
+        },
+        "type": "object",
+        "required": ["worst", "cleanest", "same_category"],
+        "title": "MapHourSummary",
+        "description": "Computed per hour by code: where the air is worst and cleanest in the block."
+      },
+      "MapStation": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "lat": {
+            "type": "number",
+            "title": "Lat"
+          },
+          "lon": {
+            "type": "number",
+            "title": "Lon"
+          },
+          "distance_km": {
+            "type": "number",
+            "title": "Distance Km"
+          },
+          "direction": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": ["n", "ne", "e", "se", "s", "sw", "w", "nw"]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Direction"
+          },
+          "pm25_ugm3": {
+            "type": "number",
+            "title": "Pm25 Ugm3"
+          },
+          "observed_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Observed At"
+          },
+          "is_stale": {
+            "type": "boolean",
+            "title": "Is Stale",
+            "description": "Older than 2 hours"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "lat",
+          "lon",
+          "distance_km",
+          "direction",
+          "pm25_ugm3",
+          "observed_at",
+          "is_stale"
+        ],
+        "title": "MapStation",
+        "description": "A ground monitor's latest hourly PM2.5 (not an official AQI: that needs 24 h)."
+      },
+      "MapWind": {
+        "properties": {
+          "time": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Time"
+          },
+          "speed_kmh": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Speed Kmh"
+          },
+          "from_deg": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "From Deg",
+            "description": "Blows from (0 = north, 90 = east)"
+          },
+          "towards": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": ["n", "ne", "e", "se", "s", "sw", "w", "nw"]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Towards",
+            "description": "Where it moves polluted air; null when calm"
+          },
+          "calm": {
+            "type": "boolean",
+            "title": "Calm",
+            "description": "Under 3 km/h: pollution tends to build up",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": ["time", "speed_kmh", "from_deg", "towards"],
+        "title": "MapWind"
       },
       "Me": {
         "properties": {

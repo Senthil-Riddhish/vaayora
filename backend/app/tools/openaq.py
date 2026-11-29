@@ -9,6 +9,7 @@ Calls per lookup: 1 (locations) + 1 (latest) + 1 per pollutant (hours) ≤ 8.
 """
 
 import asyncio
+import re
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -204,3 +205,131 @@ async def nearest_station_hours(
         provider=str(provider) if provider else None,
         hourly_ugm3=hourly,
     )
+
+
+MAP_RADIUS_M = 25_000  # OpenAQ's maximum search radius
+# Control and direction-override characters a crafted name could use to reorder nearby text.
+_UNSAFE_CHARS = re.compile(r"[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]")
+
+
+def _clean_name(value: Any) -> str:
+    name = _UNSAFE_CHARS.sub("", str(value or "")).strip()
+    return name[:80] or "Station"
+
+
+MAP_STATIONS = 8
+
+
+@dataclass(frozen=True)
+class StationReading:
+    location_id: int
+    name: str
+    lat: float
+    lon: float
+    distance_km: float
+    pm25_ugm3: float
+    observed_at: datetime
+
+
+def _pm25_sensor_ids(location: dict[str, Any]) -> set[int]:
+    ids = set()
+    for sensor in _list(location.get("sensors")):
+        sensor = _dict(sensor)
+        parameter = _dict(sensor.get("parameter"))
+        units = str(parameter.get("units"))
+        if parameter.get("name") == "pm25" and units in UGM3 and isinstance(sensor.get("id"), int):
+            ids.add(sensor["id"])
+    return ids
+
+
+def map_candidates(body: Any, now: datetime, limit: int = MAP_STATIONS) -> list[dict[str, Any]]:
+    """Nearest locations that reported recently, with a PM2.5 sensor in µg/m³ and coordinates."""
+    results = body.get("results") if isinstance(body, dict) else None
+    if not isinstance(results, list):
+        raise ToolError(TOOL, "unexpected locations shape")
+    found = []
+    for loc in results:
+        if not isinstance(loc, dict) or not isinstance(loc.get("id"), int):
+            continue
+        last = _utc(loc.get("datetimeLast"))
+        coords = _dict(loc.get("coordinates"))
+        lat, lon = coords.get("latitude"), coords.get("longitude")
+        if not (isinstance(lat, int | float) and isinstance(lon, int | float)):
+            continue
+        if last and now - last <= RECENT and _pm25_sensor_ids(loc):
+            found.append(loc)
+    found.sort(key=lambda loc: _distance_m(loc.get("distance")))
+    return found[:limit]
+
+
+def latest_pm25(
+    location: dict[str, Any], latest_body: Any, now: datetime
+) -> tuple[float, datetime] | None:
+    """The newest PM2.5 reading (µg/m³) from the last 3 hours; older ones are not shown."""
+    ids = _pm25_sensor_ids(location)
+    best: tuple[float, datetime] | None = None
+    for item in _list(_dict(latest_body).get("results")):
+        item = _dict(item)
+        when = _utc(item.get("datetime"))
+        value = item.get("value")
+        if item.get("sensorsId") not in ids or when is None or now - when > RECENT:
+            continue
+        if not isinstance(value, int | float) or not 0 <= value <= 2000:
+            continue
+        if best is None or when > best[1]:
+            best = (float(value), when)
+    return best
+
+
+async def stations_near(
+    client: httpx.AsyncClient,
+    api_key: str,
+    lat: float,
+    lon: float,
+    *,
+    now: datetime | None = None,
+    retry: RetryPolicy = DEFAULT_RETRY,
+) -> list[StationReading]:
+    """Up to 8 recent PM2.5 monitors within 25 km. Calls: 1 + one per station."""
+    now = now or datetime.now(UTC)
+    headers = {"X-API-Key": api_key}
+    body = await get_json(
+        client,
+        TOOL,
+        f"{BASE}/locations",
+        params={"coordinates": f"{lat},{lon}", "radius": MAP_RADIUS_M, "limit": 100},
+        headers=headers,
+        retry=retry,
+    )
+    chosen = map_candidates(body, now)
+    latests = await asyncio.gather(
+        *(
+            get_json(
+                client, TOOL, f"{BASE}/locations/{loc['id']}/latest", headers=headers, retry=retry
+            )
+            for loc in chosen
+        ),
+        return_exceptions=True,  # one monitor failing must not hide the others
+    )
+    readings = []
+    for loc, latest in zip(chosen, latests, strict=True):
+        if isinstance(latest, BaseException):
+            if not isinstance(latest, ToolError):
+                raise latest
+            continue
+        value = latest_pm25(loc, latest, now)
+        if value is None:
+            continue
+        coords = _dict(loc.get("coordinates"))
+        readings.append(
+            StationReading(
+                location_id=int(loc["id"]),
+                name=_clean_name(loc.get("name")),
+                lat=float(coords["latitude"]),
+                lon=float(coords["longitude"]),
+                distance_km=round(_distance_m(loc.get("distance")) / 1000, 1),
+                pm25_ugm3=round(value[0], 1),
+                observed_at=value[1],
+            )
+        )
+    return readings

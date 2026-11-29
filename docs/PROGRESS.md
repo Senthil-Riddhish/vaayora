@@ -5,9 +5,9 @@ Phase details and exit criteria: `docs/WORKFLOW.md` §3.
 
 ## Status
 
-- **Current phase:** P7 personalised plans on `feat/p7-personalised-plans` (P6 merged, PR #8)
+- **Current phase:** P7b air map on `feat/p7b-air-map` (P7 merged, PR #9)
 - **Side task done:** GPS place name ("Near <town>"), PR #5 merged
-- **Next task:** P7 reviews + fixes → migration 0006 on Supabase (you) → your app check → OK → PR
+- **Next task:** P7b reviews + fixes → your app check → OK → PR
 
 ## Phases
 
@@ -197,7 +197,21 @@ Phase details and exit criteria: `docs/WORKFLOW.md` §3.
         purge on every request; timeline contrast, risk key, AI labels, no layout jump, routine
         editor grouping and focus, switch target, edit-form deep link, Hindi grammar
   - [x] Tests: backend 560 (97 %), frontend 206, e2e 26
-  - [ ] Migration 0006 on Supabase (you) · your check → OK → PR
+  - [x] Migration 0006 applied · your check → OK → PR #9, merged
+- [ ] **P7b Air map** (IMPLEMENTATION_PLAN §11g), branch `feat/p7b-air-map`
+  - [x] `GET /aqi/map`: 5 × 5 block of ~11 km cells in one Open-Meteo call, CPCB hourly
+        estimate per cell for 72 h, per-hour worst / cleanest with direction and distance,
+        centre wind (adds wind direction), up to 8 OpenAQ monitors within 25 km (latest
+        PM2.5, stale after 2 h); cached 60 / 30 min; stale map served when upstream fails
+  - [x] "Air around you" card: summary sentence, MapLibre 6.18.0 + OpenFreeMap 3D tiles,
+        your-area callout, numbered monitors, wind badge, legend, Flat / 3D, time slider
+        (now → +3 days), Table view, monitor list, sources; en + hi; lazy chunk
+  - [x] Reviews (a11y/design, domain, security, tests): fixed both blockers (wind arrow 45°
+        off; one client could use up the shared Open-Meteo quota) and the should-fix items
+        (model-honest summary, quotas and limits, India only, robustness, layout and wording)
+  - [x] Tests: backend 587 (97 %), frontend 220, e2e 26 (map in the guest journey, local
+        tile style, axe)
+  - [ ] Your check → OK → PR
   - [ ] **You, Supabase dashboard:** Auth → turn on "Secure password change" and "Secure email change"
 - [ ] **8. RAG** — WHO / CPCB / GRAP / mask & purifier guides
 - [ ] **9. Check-ins** (optional) — symptoms, trends

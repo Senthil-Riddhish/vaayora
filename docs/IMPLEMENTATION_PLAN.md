@@ -832,6 +832,104 @@ complete when the AI is off or down.
   account per day (`story_usage`, migration 0006) and none once Groq's daily quota is 70 % used
   (the rest stays for chat); the page waits up to 2.5 s for the story so it doesn't jump.
 
+### 11g. Phase 7b in detail: air map on the Dashboard (PROCEED 2026-11-29; built on `feat/p7b-air-map`)
+
+Goal: on the Dashboard, a good-looking map of the air around the chosen place (searched city
+or "Use my location") that shows at a glance whether the smog is everywhere or only nearby,
+where the monitors are, which way the wind carries it, and how it changes over the next days.
+
+Defaults I've assumed (change any of them before PROCEED):
+- **Where:** a map card on the Dashboard, under "Air now" (no separate page).
+- **What:** your area, a 3D air-quality surface, ground stations, wind and a time slider.
+  Fire hotspots (NASA FIRMS) come later.
+- **3D style:** a tilted view with raised air-quality tiles plus 3D buildings when zoomed in,
+  and a Flat / 3D toggle (Flat is also used with reduced motion or on phones without WebGL).
+
+**1. Map technology (free, no key)**
+- MapLibre GL JS `6.18.0` (open source, WebGL) with OpenFreeMap vector tiles (free, no key,
+  no sign-up; attribution "© OpenFreeMap © OpenMapTiles, data © OpenStreetMap contributors").
+- A custom light style matching the design (white canvas, soft greys, ink labels); AQI colours
+  only on the data, always with the category word.
+- Loaded only when the map card comes into view (its own chunk, about 220 KiB gzip), so the
+  first download stays as it is (budget 200 KiB, now 147 KiB).
+
+**2. Backend: `GET /aqi/map?lat=&lon=` (public, rate-limited like `/aqi/*`)**
+- The browser sends the grid-cell centre only (as today); nothing exact is stored or logged.
+- **Surface:** a 5 × 5 block of ~11 km cells around it (about 55 km across). One Open-Meteo
+  call for all 25 points (multi-location request); the CPCB AQI computed per cell per hour by
+  our existing compute code (same method as "Air now"), for now + the next 72 h.
+- **Summary (code, not the browser):** worst and cleanest cell with direction and distance
+  ("north-east, about 20 km"), and whether the area is mostly the same category.
+- **Stations:** up to 8 OpenAQ monitors within 25 km with their latest hourly PM2.5 (µg/m³),
+  name, time and distance; older than 2 h marked stale. Shown as "latest hourly PM2.5", not as
+  an official AQI (that needs a 24-hour average).
+- **Wind:** speed and direction for the centre cell per hour (adds `wind_direction_10m` to
+  the weather request).
+- Source and time on everything; cached per centre cell for 60 min (OpenAQ 30 min); when
+  OpenAQ is down the map still shows the surface and says stations are unavailable.
+
+**3. Frontend: "Air around you" card**
+- **Map:** raised tiles per cell (height and colour by AQI category), your area outlined with
+  a marker (AQI number, category word, icon), station pins with PM2.5, a wind arrow, 3D
+  buildings at street zoom; Flat / 3D toggle; zoom buttons; no auto-spin.
+- **Time slider:** now → +72 h in hourly steps (a range input with the hour as its label);
+  the tiles and the wind arrow follow it; the summary line says what the chosen hour shows.
+- **Text first:** a one-line summary above the map, and a "Table" view listing every cell
+  (direction, distance, AQI, category) and every station, so nothing depends on the picture.
+- **Phones and access:** works at 320 px (map height adapts, controls 44 px), keyboard
+  reachable controls, map labelled as an image of the area with the table as its text
+  version, reduced motion = no fly-to animation and Flat view. No WebGL = table only, with a
+  short note.
+- English and Hindi throughout (map labels come from OpenStreetMap; our overlay text is
+  translated).
+
+**4. Tests**
+- Backend: multi-location Open-Meteo parsing, per-cell AQI, summary directions, stations
+  parsing and staleness, OpenAQ down, caching, rate limit (respx, no real network).
+- Frontend: summary, table, time slider and toggle (MapLibre mocked in unit tests); axe.
+- Playwright: the Dashboard with the map card at desktop and 320 px, en + hi, map tiles served
+  by a local fake style (no real network), axe on the page.
+
+**Not in this phase:** fire hotspots, a full-screen map page, animated wind particles, a
+"cleanest route" planner.
+
+**Risks**: OpenFreeMap is a free community service (no SLA): if tiles fail, the card still
+shows the summary and table. MapLibre needs WebGL (fallback above). OpenAQ free limits: at most
+1 + 8 calls per area per 30 min, cached.
+
+**Milestone:** searching "Noida" or tapping "Use my location" shows a tilted 3D map of the
+area's air for the next 72 hours with stations and wind, plus the same facts as text, in
+English and Hindi, without slowing the first page load.
+
+**As built**
+- OpenFreeMap "positron" (light) style; our layers sit under the place names so towns stay
+  readable. Monitors are small numbered dots matching a numbered list under the map (long
+  values on the map overlapped); "Your area" is a callout above its point.
+- The map chunk is about 295 KiB gzip (more than the 220 estimated), loaded only when the card
+  is near the screen; the first download is unchanged (147 KiB of 200).
+- The map is a labelled group (it has its own zoom / compass / credit buttons), described by
+  the same sentence that sits above it; Table view lists all 25 squares nearest first.
+- Wind for the centre square only; the map's own calculations are all in the backend
+  (`compute/area.py`: block, directions, distances, per-hour worst / cleanest).
+- Review fixes (2026-11-29):
+  - Honest about the model: CAMS global has ~44 km detail, so the summary names a direction
+    only ("Air looks worst to the north-east: about 420 (hourly estimate)"), ties go to your
+    own area, values within 15 AQI points read "about the same", and a note explains how these
+    hourly squares differ from the official 24-hour AQI above.
+  - Protecting the free quotas: a new map costs ~27 Open-Meteo calls, so new map builds are
+    capped app-wide (8 / min, 120 / h; cached maps always served), the map has its own per-IP
+    limit (10 / min), covers India only (422 `outside_coverage` elsewhere), and its OpenAQ
+    lookups use their own share of the OpenAQ budget so "Air now" keeps priority.
+  - Robust: wind failing no longer fails the map; one monitor failing no longer hides the
+    others; PM2.5 readings older than 3 h are left out; hours already past are dropped; calm
+    wind (< 3 km/h) is decided by the backend.
+  - Presentation: the card sits below the family plans and forecast, starts as a table on
+    data-saving / slow / low-memory phones, uses one "3D / Flat / Table" control, a skeleton
+    shaped like the card, a fuller legend (categories with icons, your area, monitors),
+    "At <time>:" once the slider moves (announced once it settles), translated map controls
+    with 44 px targets, credits folded by default, and a privacy line about OpenFreeMap (also
+    in the consent text and the footer).
+
 ## 12. Known deviations & risks (please confirm on approval)
 
 1. **Accent contrast**: white text on `#ff385c` is ~3.5:1 (WCAG AA needs 4.5:1 for 16 px text).

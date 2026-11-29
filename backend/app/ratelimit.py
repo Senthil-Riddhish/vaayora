@@ -64,6 +64,15 @@ class RateLimiter:
         hits.extend([now] * cost)
         return True
 
+    def fits(self, client_id: str, cost: int = 1) -> bool:
+        """Whether `cost` more hits would fit now, without recording them."""
+        now = self._clock()
+        hits = self._hits.get(client_id)
+        if hits is None:
+            return cost <= self.limit
+        recent = sum(1 for t in hits if now - t < self.window_s)
+        return recent + cost <= self.limit
+
     def check(self, client_id: str) -> None:
         if not self.allow(client_id):
             raise RateLimited("Too many requests. Please wait a moment and try again.")
@@ -97,3 +106,11 @@ def rate_limit(name: str) -> Callable[[Request], None]:
         limiter.check(client_id(request, request.app.state.settings.trusted_proxy_hops))
 
     return dependency
+
+
+def allow_all(limiters: "list[RateLimiter]", client_id: str, cost: int = 1) -> bool:
+    """Record `cost` in every limiter only if it fits in all of them (no window is spent when
+    another one refuses)."""
+    if not all(limiter.fits(client_id, cost) for limiter in limiters):
+        return False
+    return all(limiter.allow(client_id, cost) for limiter in limiters)
