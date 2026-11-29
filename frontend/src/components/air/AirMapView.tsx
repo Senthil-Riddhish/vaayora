@@ -28,6 +28,8 @@ export type MapMode = "flat" | "3d";
 
 interface Props {
   data: AirMap;
+  /** The point to mark: your exact position (you) or the chosen place. Drawn here only. */
+  here: { lat: number; lon: number; you: boolean; name: string } | null;
   hour: number;
   mode: MapMode;
   label: string;
@@ -102,17 +104,17 @@ const VIEW = {
   "3d": { pitch: 52, bearing: -18 },
 } as const;
 
-export default function AirMapView({ data, hour, mode, label, onUnavailable }: Props) {
+export default function AirMapView({ data, here, hour, mode, label, onUnavailable }: Props) {
   const { t, i18n } = useTranslation();
   const container = useRef<HTMLDivElement>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const centreLabel = useRef<HTMLDivElement | null>(null);
   const ready = useRef(false);
   const draw = useRef<() => void>(() => {});
-  const latest = useRef({ data, hour, mode, t });
+  const latest = useRef({ data, hour, mode, t, here });
   // Keep the newest props for the map's own callbacks (runs before the effects below).
   useEffect(() => {
-    latest.current = { data, hour, mode, t };
+    latest.current = { data, hour, mode, t, here };
   });
 
   // Create the map once per place.
@@ -161,7 +163,7 @@ export default function AirMapView({ data, hour, mode, label, onUnavailable }: P
 
     map.on("load", () => {
       ready.current = true;
-      const { data: d, hour: h, mode: m } = latest.current;
+      const { data: d, hour: h, mode: m, t: tl0 } = latest.current;
       // Our layers go under the place names, so labels stay readable on top.
       const firstLabel = map.getStyle().layers?.find((layer) => layer.type === "symbol")?.id;
       map.addSource("air", { type: "geojson", data: cellFeatures(d, h, m) });
@@ -224,9 +226,15 @@ export default function AirMapView({ data, hour, mode, label, onUnavailable }: P
         "pointer-events-none z-10 whitespace-nowrap rounded-full border border-ink bg-canvas px-3 py-1 text-caption text-ink shadow-float";
       centreLabel.current = here;
       if (centre) {
-        // Just above your square's north edge: clear of the town name at its centre.
-        new maplibregl.Marker({ element: here, anchor: "bottom", offset: [0, -4] })
-          .setLngLat([centre.lon, centre.bounds[2]])
+        // Above the square's north edge (clear of the town name at its centre); below its south
+        // edge when a "You are here" pin is shown, so the two labels never collide.
+        const below = latest.current.here !== null;
+        new maplibregl.Marker({
+          element: here,
+          anchor: below ? "top" : "bottom",
+          offset: [0, below ? 4 : -4],
+        })
+          .setLngLat([centre.lon, below ? centre.bounds[0] : centre.bounds[2]])
           .addTo(map);
         const dot = document.createElement("div");
         dot.setAttribute("aria-hidden", "true");
@@ -246,7 +254,30 @@ export default function AirMapView({ data, hour, mode, label, onUnavailable }: P
           .addTo(map);
       });
 
-      map.fitBounds(blockBounds(d), { padding: 32, duration: 0, ...VIEW[m] });
+      // You are here: a pin at your exact position (on top of everything else).
+      const you = latest.current.here;
+      if (you) {
+        const pin = document.createElement("div");
+        pin.setAttribute("aria-hidden", "true");
+        pin.className = "pointer-events-none z-20 flex flex-col items-center";
+        const label = document.createElement("span");
+        label.className =
+          "mb-1 whitespace-nowrap rounded-full bg-primary-active px-2 py-0.5 text-caption-sm text-on-primary shadow-float";
+        label.textContent = you.you ? tl0("airMap.youAreHere") : you.name;
+        const dot = document.createElement("span");
+        dot.className =
+          "size-4 rounded-full border-[3px] border-canvas bg-primary-active shadow-float ring-1 ring-primary-active";
+        pin.append(label, dot);
+        new maplibregl.Marker({ element: pin, anchor: "bottom" })
+          .setLngLat([you.lon, you.lat])
+          .addTo(map);
+      }
+      const bounds = blockBounds(d);
+      if (you) {
+        bounds[0] = [Math.min(bounds[0][0], you.lon), Math.min(bounds[0][1], you.lat)];
+        bounds[1] = [Math.max(bounds[1][0], you.lon), Math.max(bounds[1][1], you.lat)];
+      }
+      map.fitBounds(bounds, { padding: 32, duration: 0, ...VIEW[m] });
       // Credits start folded into their (i) button, so they don't cover the map on phones.
       element
         .querySelector(".maplibregl-compact-show")
@@ -280,7 +311,7 @@ export default function AirMapView({ data, hour, mode, label, onUnavailable }: P
     };
     // Rebuilt only for a new place or language; hour and view changes update it in place.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data.center_cell, i18n.language]);
+  }, [data.center_cell, i18n.language, here?.lat, here?.lon]);
 
   // A new hour or a new view: recolour / re-raise the tiles, tilt the camera.
   useEffect(() => {

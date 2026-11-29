@@ -12,6 +12,9 @@ export interface LocationChoice {
   region?: string | null;
   lat: number;
   lon: number;
+  /** GPS only: the exact fix, for the "You are here" pin. Kept in memory for this visit only:
+   * never written to storage and never sent (lat/lon above are the ~11 km cell centre). */
+  here?: { lat: number; lon: number };
 }
 
 export const DEFAULT_LOCATION: LocationChoice = {
@@ -52,7 +55,9 @@ export function useLocationChoice() {
   const setLocation = useCallback((next: LocationChoice) => {
     setLocationState(next);
     try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+      const { here: _exact, ...stored } = next; // the exact point is never stored
+      void _exact;
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(stored));
     } catch {
       // storage blocked (private mode): the choice lasts for this visit only
     }
@@ -72,7 +77,7 @@ export function getGpsPosition(): Promise<{ lat: number; lon: number }> {
     navigator.geolocation.getCurrentPosition(
       (position) => resolve({ lat: position.coords.latitude, lon: position.coords.longitude }),
       (error) => reject(error.code === error.PERMISSION_DENIED ? "denied" : "unavailable"),
-      { enableHighAccuracy: false, timeout: 10_000, maximumAge: 10 * 60_000 },
+      { enableHighAccuracy: true, timeout: 15_000, maximumAge: 5 * 60_000 },
     );
   });
 }

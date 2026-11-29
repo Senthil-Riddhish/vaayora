@@ -756,9 +756,9 @@
     "view3d": "3D",
     "viewFlat": "Flat",
     "viewTable": "Table",
-    "legendHere": "Your area",
+    "legendHere": "Your ~11 km area",
     "legendMonitor": "Ground monitor",
-    "hereLabel": "Your area · about {{aqi}} · {{category}}",
+    "hereLabel": "Your ~11 km area · about {{aqi}} · {{category}}",
     "tilesPrivacy": "Map pictures load straight from OpenFreeMap, which sees your IP address and the area you look at.",
     "tryMapAgain": "Try the map again",
     "showMap": "Show the map",
@@ -772,6 +772,17 @@
     "mapTouchHint": "Use two fingers to move the map",
     "mapTitle": "Map",
     "legendTitle": "Air quality (taller = worse in 3D)",
-    "legendFlat": "Air quality"
+    "legendFlat": "Air quality",
+    "youAreHere": "You are here",
+    "legendYou": "You are here",
+    "showWhereIAm": "Show where I am",
+    "findingYou": "Finding you…",
+    "homeApprox": "Showing the air around your saved home area (approximate). Tap “Show where I am” to put your exact spot on the map; it stays on this device and isn't saved.",
+    "hereNote": "Your exact spot is shown only on this device; Vaayora's server only ever gets the ~11 km area.",
+    "stationFromYou": "{{km}} km from you, {{dir}} · {{time}}",
+    "stationAtYou": "Right by you · {{time}}",
+    "stationFromPlace": "{{km}} km from {{place}}, {{dir}} · {{time}}",
+    "stationAtPlace": "Right by {{place}} · {{time}}",
+    "findYouNote": "Showing the air around your area. Tap “Show where I am” to put your exact spot on the map; it stays on this device and isn't saved."
   }
 }

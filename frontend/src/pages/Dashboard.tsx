@@ -165,7 +165,15 @@ export default function Dashboard() {
           <ForecastSection forecast={forecast.data} day={day} />
         )}
         {/* Below the plans and forecast: the map is extra detail, and heavy on slow phones. */}
-        {ready ? <AirMapCard location={location} place={place} /> : null}
+        {ready ? (
+          <AirMapCard
+            location={location}
+            place={place}
+            // The exact point this browser knows (GPS or a searched place); a saved home is
+            // only an ~11 km area, so there is no exact point for it.
+            exact={picked ?? (home ? null : browserLocation)}
+          />
+        ) : null}
         {current.data ? (
           <>
             <PollutantGrid
