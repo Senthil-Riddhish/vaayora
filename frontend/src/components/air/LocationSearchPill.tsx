@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { LocateFixed, MapPin, Search } from "lucide-react";
+import { LoaderCircle, LocateFixed, MapPin, Search } from "lucide-react";
 import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -113,8 +113,9 @@ export function LocationSearchPill({
     setGps("locating");
     try {
       const { lat, lon } = await getGpsPosition();
-      // Only the ~11 km grid-cell centre is kept or sent, never the exact fix.
-      onLocationChange({ kind: "gps", name: null, ...cellCenter(lat, lon) });
+      // Only the ~11 km grid-cell centre is stored or sent; the exact fix rides along in
+      // memory for this visit only (the map's "You are here" pin).
+      onLocationChange({ kind: "gps", name: null, ...cellCenter(lat, lon), here: { lat, lon } });
       setGps("idle");
     } catch (error) {
       setGps(error === "denied" ? "denied" : "unavailable");
@@ -144,9 +145,11 @@ export function LocationSearchPill({
       <form
         role="search"
         onSubmit={onSubmit}
-        className="flex flex-col rounded-md border border-hairline bg-canvas shadow-float tablet:flex-row tablet:items-center tablet:rounded-full"
+        // While you type, the bar dims to light grey and "Where" lifts as a white pill (with a
+        // mid-grey rim as the visible focus indicator) instead of a heavy black outline.
+        className="flex flex-col rounded-md border border-hairline bg-canvas shadow-float transition-colors duration-200 motion-reduce:transition-none has-[input:focus]:bg-surface-soft tablet:flex-row tablet:items-center tablet:rounded-full"
       >
-        <div className="relative min-w-0 flex-1 rounded-md px-6 py-3 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ink tablet:rounded-full">
+        <div className="relative min-w-0 flex-1 rounded-md px-6 py-3 transition-[background-color,box-shadow] duration-200 motion-reduce:transition-none focus-within:bg-canvas focus-within:shadow-float focus-within:ring-1 focus-within:ring-muted-soft tablet:rounded-full">
           <label htmlFor={ids.input} className="block text-caption text-ink">
             {t("location.where")}
             {showCurrent ? <span className="text-muted"> · {currentPlace}</span> : null}
@@ -232,12 +235,22 @@ export function LocationSearchPill({
           <button
             type="button"
             onClick={() => void locateMe()}
-            // aria-disabled (not native disabled) so keyboard focus is kept while locating.
+            // aria-disabled (not native disabled) so keyboard focus is kept while locating. The
+            // label never changes (no jump): the icon spins, and "Finding you…" shows below.
             aria-disabled={gps === "locating" || undefined}
-            className="inline-flex min-h-11 items-center gap-2 rounded-full px-3 text-button-sm text-ink underline-offset-4 hover:underline aria-disabled:text-muted"
+            aria-busy={gps === "locating" || undefined}
+            className="inline-flex min-h-11 items-center gap-2 rounded-full px-3 text-button-sm text-ink underline-offset-4 hover:underline aria-disabled:text-muted aria-disabled:no-underline"
           >
-            <LocateFixed aria-hidden="true" className="size-4" strokeWidth={1.75} />
-            {gps === "locating" ? t("location.locating") : t("location.useMyLocation")}
+            {gps === "locating" ? (
+              <LoaderCircle
+                aria-hidden="true"
+                className="size-4 motion-safe:animate-spin"
+                strokeWidth={1.75}
+              />
+            ) : (
+              <LocateFixed aria-hidden="true" className="size-4" strokeWidth={1.75} />
+            )}
+            {t("location.useMyLocation")}
           </button>
           <button
             type="submit"

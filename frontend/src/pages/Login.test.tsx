@@ -132,6 +132,21 @@ describe("Login page", () => {
     expect(await screen.findByText(/Check your inbox for asha@example.com/)).toBeInTheDocument();
   });
 
+  it("gives the same answer when the email already has an account (no account probing)", async () => {
+    auth.signUp.mockResolvedValue({
+      data: { session: null, user: null },
+      error: { code: "user_already_exists", message: "User already registered", status: 422 },
+    });
+    renderApp("/login");
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Create account" }));
+    await user.type(screen.getByLabelText("Email"), "asha@example.com");
+    await user.type(screen.getByLabelText("Password"), "long-enough-pass");
+    await user.click(screen.getByRole("button", { name: "Continue" }));
+    expect(await screen.findByText(/Check your inbox for asha@example.com/)).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
   it("forgot password sends a reset link without revealing if the account exists", async () => {
     auth.resetPasswordForEmail.mockResolvedValue({ data: {}, error: null });
     renderApp("/login");

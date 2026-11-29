@@ -1,11 +1,19 @@
 import { useQuery } from "@tanstack/react-query";
-import { Box, Navigation2, RotateCcw, Square, Table2 } from "lucide-react";
+import { Box, LocateFixed, Navigation2, RotateCcw, Square, Table2 } from "lucide-react";
 import { Suspense, lazy, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { api, type AirMap, type Category, type MapCell, type MapWind } from "../../lib/api";
+import {
+  api,
+  type AirMap,
+  type Category,
+  type MapCell,
+  type MapStation,
+  type MapWind,
+} from "../../lib/api";
 import { formatDayHour, formatHour, formatNumber } from "../../lib/format";
-import type { LocationChoice } from "../../lib/location";
+import { directionTo, distanceKm, type Point } from "../../lib/geo";
+import { getGpsPosition, type GpsError, type LocationChoice } from "../../lib/location";
 import { Button } from "../ui/Button";
 import { ErrorState } from "../ui/ErrorState";
 import { SegmentedToggle } from "../ui/SegmentedToggle";
@@ -82,7 +90,16 @@ function useSettled(text: string, delay = ANNOUNCE_AFTER_MS): string {
  * (or a flat map, or a table), for any hour of the next 3 days. The sentence above the map says
  * what it shows; every value comes from the API (worst / cleanest square, wind, calm included).
  */
-export function AirMapCard({ location, place }: { location: LocationChoice; place: string }) {
+export function AirMapCard({
+  location,
+  place,
+  exact,
+}: {
+  location: LocationChoice;
+  place: string;
+  /** Where you really are, when this browser knows it (never sent anywhere). */
+  exact: LocationChoice | null;
+}) {
   const { t } = useTranslation();
   const { ref, near } = useNearScreen<HTMLElement>();
   const query = useQuery({
@@ -105,7 +122,14 @@ export function AirMapCard({ location, place }: { location: LocationChoice; plac
       ) : query.isError ? (
         <ErrorState error={query.error} onRetry={() => void query.refetch()} />
       ) : (
-        <AirMapBody data={query.data} place={place} />
+        <AirMapBody
+          // A new place starts fresh (slider, view, a found position).
+          key={`${location.lat.toFixed(3)},${location.lon.toFixed(3)}`}
+          data={query.data}
+          place={place}
+          pin={pinFor(exact, place)}
+          homeArea={exact === null}
+        />
       )}
     </section>
   );
@@ -128,8 +152,37 @@ function CardSkeleton() {
   );
 }
 
-function AirMapBody({ data, place }: { data: AirMap; place: string }) {
+/** The point marked on the map: you (GPS), or the place you chose (a searched city). */
+interface Pin extends Point {
+  you: boolean;
+  name: string;
+}
+
+function AirMapBody({
+  data,
+  place,
+  pin: chosen,
+  homeArea,
+}: {
+  data: AirMap;
+  place: string;
+  pin: Pin | null;
+  homeArea: boolean;
+}) {
   const { t } = useTranslation();
+  // A position found with "Show where I am": for this visit only, never saved or sent.
+  const [found, setFound] = useState<Point | null>(null);
+  const [finding, setFinding] = useState(false);
+  const [gpsError, setGpsError] = useState<GpsError | null>(null);
+  const here: Pin | null = chosen ?? (found ? { ...found, you: true, name: place } : null);
+  const findMe = () => {
+    setFinding(true);
+    setGpsError(null);
+    getGpsPosition()
+      .then((point) => setFound(point))
+      .catch((reason: GpsError) => setGpsError(reason))
+      .finally(() => setFinding(false));
+  };
   const tz = data.timezone;
   const [hour, setHour] = useState(0);
   const [saveData] = useState(shouldSaveData);
@@ -155,6 +208,29 @@ function AirMapBody({ data, place }: { data: AirMap; place: string }) {
   return (
     <div className="flex flex-col gap-4">
       <p className="max-w-[70ch] text-title-sm text-ink">{summary}</p>
+      {here === null ? (
+        <div className="flex flex-col gap-3 rounded-sm bg-surface-soft p-4 tablet:flex-row tablet:items-center tablet:justify-between">
+          <p className="max-w-[60ch] text-body-sm text-body">
+            {t(homeArea ? "airMap.homeApprox" : "airMap.findYouNote")}
+          </p>
+          <Button
+            variant="secondary"
+            size="sm"
+            className="shrink-0"
+            loading={finding}
+            loadingLabel={t("airMap.findingYou")}
+            icon={<LocateFixed aria-hidden="true" className="size-4" strokeWidth={1.75} />}
+            onClick={findMe}
+          >
+            {t("airMap.showWhereIAm")}
+          </Button>
+        </div>
+      ) : null}
+      {gpsError ? (
+        <p role="alert" className="text-body-sm text-error">
+          {t(gpsError === "denied" ? "location.gpsDenied" : "location.gpsUnavailable")}
+        </p>
+      ) : null}
       <p aria-live="polite" className="sr-only">
         {announced}
       </p>
@@ -220,6 +296,7 @@ function AirMapBody({ data, place }: { data: AirMap; place: string }) {
               <AirMapView
                 key={attempt}
                 data={data}
+                here={here}
                 hour={at}
                 mode={mode}
                 label={t("airMap.mapLabel", { place, summary })}
@@ -228,7 +305,7 @@ function AirMapBody({ data, place }: { data: AirMap; place: string }) {
             </Suspense>
             {wind ? <WindBadge wind={wind} /> : null}
           </div>
-          <Legend mode={mode} hasStations={data.stations.length > 0} />
+          <Legend mode={mode} hasStations={data.stations.length > 0} pin={here} />
         </div>
       ) : (
         <AreaTable data={data} hour={at} place={place} timeText={timeText} />
@@ -288,7 +365,7 @@ function AirMapBody({ data, place }: { data: AirMap; place: string }) {
         {t("airMap.estimateNote", { km: formatNumber(data.model_detail_km ?? 44) })}
       </p>
 
-      <Stations data={data} />
+      <Stations data={data} here={here} />
 
       <div className="flex flex-col gap-1 text-caption-sm text-muted">
         <p className="flex flex-wrap items-center gap-2">
@@ -304,6 +381,7 @@ function AirMapBody({ data, place }: { data: AirMap; place: string }) {
             </span>
           ) : null}
         </p>
+        {here?.you ? <p>{t("airMap.hereNote")}</p> : null}
         <p>{t("airMap.tilesPrivacy")}</p>
       </div>
     </div>
@@ -376,7 +454,15 @@ function WindBadge({ wind }: { wind: MapWind }) {
   );
 }
 
-function Legend({ mode, hasStations }: { mode: MapMode; hasStations: boolean }) {
+function Legend({
+  mode,
+  hasStations,
+  pin,
+}: {
+  mode: MapMode;
+  hasStations: boolean;
+  pin: Pin | null;
+}) {
   const { t } = useTranslation();
   return (
     <ul className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-caption-sm text-muted">
@@ -394,6 +480,15 @@ function Legend({ mode, hasStations }: { mode: MapMode; hasStations: boolean }) 
           </li>
         );
       })}
+      {pin ? (
+        <li className="inline-flex items-center gap-1.5">
+          <span
+            aria-hidden="true"
+            className="inline-block size-3 rounded-full border-2 border-canvas bg-primary-active ring-1 ring-primary-active"
+          />
+          {pin.you ? t("airMap.legendYou") : pin.name}
+        </li>
+      ) : null}
       <li className="inline-flex items-center gap-1.5">
         <span aria-hidden="true" className="inline-block size-3 border-2 border-ink" />
         {t("airMap.legendHere")}
@@ -470,7 +565,7 @@ function AreaTable({
   );
 }
 
-function Stations({ data }: { data: AirMap }) {
+function Stations({ data, here }: { data: AirMap; here: Pin | null }) {
   const { t } = useTranslation();
   const tz = data.timezone;
   return (
@@ -502,11 +597,7 @@ function Stations({ data }: { data: AirMap }) {
                   {t("airMap.stationReading", { value: formatNumber(station.pm25_ugm3) })}
                 </span>
                 <span className="flex flex-wrap items-center gap-2 text-caption-sm text-muted">
-                  {t("airMap.stationWhere", {
-                    km: formatNumber(station.distance_km),
-                    dir: station.direction ? t(`airMap.dir.${station.direction}`) : "",
-                    time: formatHour(station.observed_at, tz),
-                  })}
+                  {where(station, here, tz, t)}
                   {station.is_stale ? (
                     <span className="rounded-xs border border-ink px-2 py-0.5 text-ink">
                       {t("aqi.stale")}
@@ -521,4 +612,38 @@ function Stations({ data }: { data: AirMap }) {
       )}
     </div>
   );
+}
+
+/** "2.1 km from you, south" (GPS) or "3 km from Noida, east" (a searched place); without a
+ * point, from the area centre. Worked out in the browser; the point is never sent. */
+function where(station: MapStation, here: Pin | null, tz: string, t: TFn): string {
+  const time = formatHour(station.observed_at, tz);
+  if (here) {
+    const km = distanceKm(here, station);
+    const dir = directionTo(here, station);
+    if (dir === null) {
+      return here.you
+        ? t("airMap.stationAtYou", { time })
+        : t("airMap.stationAtPlace", { place: here.name, time });
+    }
+    const values = { km: formatNumber(km, km < 10 ? 1 : 0), dir: t(`airMap.dir.${dir}`), time };
+    return here.you
+      ? t("airMap.stationFromYou", values)
+      : t("airMap.stationFromPlace", { ...values, place: here.name });
+  }
+  return t("airMap.stationWhere", {
+    km: formatNumber(station.distance_km),
+    dir: station.direction ? t(`airMap.dir.${station.direction}`) : "",
+    time,
+  });
+}
+
+/** The point to mark: your exact GPS fix (this visit only), or the place you searched. A GPS
+ * choice restored from an earlier visit has only its ~11 km area, so it gets no pin. */
+function pinFor(exact: LocationChoice | null, place: string): Pin | null {
+  if (!exact) return null;
+  if (exact.kind === "gps") {
+    return exact.here ? { ...exact.here, you: true, name: place } : null;
+  }
+  return { lat: exact.lat, lon: exact.lon, you: false, name: place };
 }

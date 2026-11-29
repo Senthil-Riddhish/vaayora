@@ -9,7 +9,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app import __version__
-from app.api import aqi, chat, geo, health, impact, me, members, plans
+from app.api import aqi, chat, geo, health, impact, internal, me, members, plans
 from app.auth import TokenVerifier
 from app.config import Settings, get_settings
 from app.crypto import HealthCipher
@@ -17,6 +17,7 @@ from app.db.actions import ActionRepo
 from app.db.cache import Cache, MemoryCache, PostgresCache
 from app.db.chat import ChatRepo
 from app.db.family import FamilyRepo
+from app.db.maintenance import MaintenanceRepo
 from app.db.pool import create_pool
 from app.db.stories import StoryRepo
 from app.errors import register_error_handlers
@@ -84,6 +85,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             repo=StoryRepo(pool),
             cipher=cipher,
         )
+        app.state.maintenance = MaintenanceRepo(pool)
         app.state.chat_history = ChatHistoryService(
             repo=ChatRepo(pool), cipher=cipher, family=app.state.family_service
         )
@@ -144,6 +146,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(plans.router)
     app.include_router(impact.router)
     app.include_router(chat.router)
+    app.include_router(internal.router)
     return app
 
 

@@ -911,6 +911,11 @@ English and Hindi, without slowing the first page load.
   the same sentence that sits above it; Table view lists all 25 squares nearest first.
 - Wind for the centre square only; the map's own calculations are all in the backend
   (`compute/area.py`: block, directions, distances, per-hour worst / cleanest).
+- You are here (2026-11-29, user request): the map marks the exact point the browser already
+  has: "You are here" after Use my location / Show where I am, or the searched place's name
+  for a search. Monitor distances are measured from it in the browser. The exact point is
+  never sent, stored or logged; the API still only receives the ~11 km cell. A saved home is
+  only a cell, so the card offers "Show where I am" (this visit only).
 - Review fixes (2026-11-29):
   - Honest about the model: CAMS global has ~44 km detail, so the summary names a direction
     only ("Air looks worst to the north-east: about 420 (hourly estimate)"), ties go to your
@@ -929,6 +934,91 @@ English and Hindi, without slowing the first page load.
     "At <time>:" once the slider moves (announced once it settles), translated map controls
     with 44 px targets, credits folded by default, and a privacy line about OpenFreeMap (also
     in the consent text and the footer).
+
+### 11h. Phase 10 in detail: launch on free hosting (draft 2026-11-29, awaiting PROCEED)
+
+Decisions so far: **free tiers only** (Railway considered and declined: ~$5/month). Frontend on
+**Vercel**, backend on **Render** (free web service), data and sign-in on **Supabase** (as now),
+scheduled work on **GitHub Actions**, keep-awake pings from a free uptime service.
+
+Goal: Vaayora live on the internet at free addresses (`https://<name>.vercel.app` for the app,
+`https://<name>.onrender.com` for the API), deploying automatically on every merge to `main`,
+with the security settings our reviews asked for before real users arrive.
+
+**0. Before launch**
+- Commit and merge the pending "You are here" pin + search-bar work (branch
+  `feat/p7b-you-are-here`), and the Hindi review edits if they are ready.
+
+**1. Backend on Render (code + config: me)**
+- `render.yaml` (Render "Blueprint"): Python 3.12, build `pip install -r requirements.txt`,
+  start `uvicorn app.main:app --host 0.0.0.0 --port $PORT` (no `--forwarded-allow-ips='*'`),
+  health check `GET /health`, auto-deploy from `main`, region Singapore (closest free region to
+  India).
+- Production settings: `APP_ENV=production` (API docs hidden, HSTS on), `TRUSTED_PROXY_HOPS=1`
+  (per-visitor limits see the real address behind Render's proxy), `ALLOWED_ORIGINS` = the exact
+  Vercel address (no wildcards; the app refuses them).
+- Migrations stay a manual, approved step (Render's free plan has no pre-deploy step); all six
+  are already applied.
+
+**2. Frontend on Vercel (code + config: me)**
+- `frontend/vercel.json`: build `npm run build`, output `dist`, every route falls back to
+  `index.html` (the app's own routing), long caching for hashed files.
+- Security headers on every page: Content-Security-Policy allowing only our API, Supabase, the
+  map tiles (`tiles.openfreemap.org`) and our own files and workers; `frame-ancestors 'none'`;
+  HSTS; `X-Content-Type-Options: nosniff`; `Referrer-Policy: strict-origin-when-cross-origin`;
+  `Permissions-Policy` allowing location for our own page only. Checked on a Vercel preview
+  before going live (map, sign-in, chat, location all working).
+- Frontend settings: `VITE_API_BASE_URL`, `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`,
+  optional `VITE_PRIVACY_CONTACT_EMAIL`.
+
+**3. Daily maintenance (code: me; one secret: you)**
+- A protected backend route `POST /internal/daily` (a long random token in a header, compared in
+  constant time; 404 without it) that: deletes chat older than 48 h, saved AI explanations older
+  than 48 h, story counters older than 7 days and cache rows expired for over 7 days. Running it
+  daily also keeps the Supabase project active (it pauses after ~1 week of no activity).
+- `.github/workflows/daily.yml`: once a day (08:00 IST), calls that route with retries (the
+  server may be waking up). GitHub holds only the API address and the token; every database
+  secret stays in Render.
+- The daily AQI snapshot from the original plan needs its own table and is left for the trends
+  phase (P9), where it is used.
+
+**4. Keep the backend awake (you sign up; I give the exact settings)**
+- A free uptime monitor (UptimeRobot) pings `GET /health` every 5 minutes, so visitors never see
+  the one-minute wake-up. `/health` touches no database and no paid service. Running all month
+  stays within Render's free 750 hours. (GitHub Actions is not used for this: every-5-minute runs
+  would use up a private repository's free minutes.)
+
+**5. Supabase for real users (dashboard: you; app change: me)**
+- Authentication → URL configuration: Site URL and Redirect URLs = the Vercel address (plus
+  localhost for development), exact addresses only.
+- Turn **Confirm email** back on; minimum password length 8; leaked-password protection;
+  **Secure password change** and **Secure email change** on.
+- App change (me): sign-up always shows the same "check your email" message, whether or not
+  the account exists (no account probing).
+- Dedicated database user (me: SQL; you: run it with a password you choose): a `vaayora_app`
+  role that can only read and write the app's tables (no schema changes, no other schemas), used
+  by the live backend instead of the all-powerful `postgres` user. Migrations keep using the
+  admin connection from your laptop.
+
+**6. Docs and checks (me)**
+- `docs/LAUNCH.md`: the step-by-step setup with screenshots-level detail, every setting name
+  (never values), how to roll back (Render and Vercel keep previous deploys: one click), and how
+  to run a migration safely.
+- After deploy: a short smoke test against the live site (health, Air now for Delhi, the map,
+  sign-in, a family plan, chat), the Playwright journeys against the Vercel preview, and a
+  Lighthouse run on the live Dashboard.
+- PROGRESS and README updated with the live addresses.
+
+**Not in this phase:** a custom domain (can be added later on Vercel for free if you own one),
+paid plans, the daily AQI snapshot table (P9).
+
+**Risks:** free services can change their limits; Render free instances have 512 MB memory
+(the app uses far less); OpenFreeMap has no uptime guarantee (the map falls back to its table);
+if Supabase is paused anyway, it is resumed from its dashboard in a minute.
+
+**Milestone:** opening `https://<name>.vercel.app` on a phone shows live air for Delhi, sign-up
+with email confirmation works, a family plan and chat answer work, and the daily job and
+keep-awake ping run on their own.
 
 ## 12. Known deviations & risks (please confirm on approval)
 

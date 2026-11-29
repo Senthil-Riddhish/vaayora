@@ -1,4 +1,4 @@
-import { fireEvent, screen, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { describe, expect, it, vi } from "vitest";
@@ -7,7 +7,8 @@ import i18n from "../../i18n";
 import { API_BASE_URL } from "../../lib/api";
 import { makeAirMap } from "../../test/airFixtures";
 import { server } from "../../test/server";
-import { axeViolations, renderApp } from "../../test/utils";
+import { familyStore } from "../../test/familyFixtures";
+import { authState, axeViolations, renderApp } from "../../test/utils";
 
 // The real map needs WebGL (not in jsdom): a stand-in shows what it was given.
 const unavailable = vi.hoisted(() => ({ reason: null as null | "webgl" | "tiles" }));
@@ -19,13 +20,20 @@ vi.mock("./AirMapView", async () => {
       label: string;
       hour: number;
       mode: string;
+      here: { you: boolean; name: string } | null;
       onUnavailable: (r: "webgl" | "tiles") => void;
     }) {
       useEffect(() => {
         if (unavailable.reason) props.onUnavailable(unavailable.reason);
       });
       return (
-        <div role="group" aria-label={props.label} data-hour={props.hour} data-mode={props.mode} />
+        <div
+          role="group"
+          aria-label={props.label}
+          data-hour={props.hour}
+          data-mode={props.mode}
+          data-pin={props.here ? (props.here.you ? "you" : props.here.name) : ""}
+        />
       );
     },
   };
@@ -267,5 +275,76 @@ describe("Air around you", () => {
     expect(
       await within(card).findByText("The air map covers places in India."),
     ).toBeInTheDocument();
+  });
+
+  it("marks you on the map after Use my location, without ever storing the exact spot", async () => {
+    const getCurrentPosition = vi.fn((ok: (p: GeolocationPosition) => void) =>
+      ok({ coords: { latitude: 28.6315, longitude: 77.2167 } } as GeolocationPosition),
+    );
+    vi.stubGlobal("navigator", { ...navigator, geolocation: { getCurrentPosition } });
+    const user = userEvent.setup();
+    renderApp("/");
+    await user.click(await screen.findByRole("button", { name: "Use my location" }));
+    const card = await screen.findByRole("region", { name: "Air around you" });
+    const map = await within(card).findByRole("group", { name: /Map of the air/ });
+    await waitFor(() => expect(map).toHaveAttribute("data-pin", "you"));
+    // ITO monitor (28.63, 77.24) is about 2.3 km east of this point.
+    expect(within(card).getByText(/^2\.3 km from you, east ·/)).toBeInTheDocument();
+    expect(within(card).getByText(/exact spot is shown only on this device/)).toBeInTheDocument();
+    // Only the ~11 km cell centre is remembered, never the exact fix.
+    const stored = window.localStorage.getItem("vaayora.location") ?? "";
+    expect(stored).toContain('"lat":28.65');
+    expect(stored).not.toContain("28.6315");
+    expect(stored).not.toContain("here");
+    vi.unstubAllGlobals();
+    window.localStorage.removeItem("vaayora.location");
+  });
+
+  it("offers Show where I am after a reload (the exact spot was not kept)", async () => {
+    window.localStorage.setItem(
+      "vaayora.location",
+      JSON.stringify({ kind: "gps", name: null, lat: 28.65, lon: 77.25 }),
+    );
+    const { card } = await openCard();
+    expect(within(card).getByRole("group", { name: /Map of the air/ })).toHaveAttribute(
+      "data-pin",
+      "",
+    );
+    expect(within(card).getByText(/Showing the air around your area/)).toBeInTheDocument();
+    expect(within(card).getByRole("button", { name: "Show where I am" })).toBeInTheDocument();
+    window.localStorage.removeItem("vaayora.location");
+  });
+
+  it("marks a searched place by its name, not as you", async () => {
+    window.localStorage.setItem(
+      "vaayora.location",
+      JSON.stringify({ kind: "search", name: "Noida", region: "UP", lat: 28.57, lon: 77.32 }),
+    );
+    const { card } = await openCard();
+    expect(within(card).getByRole("group", { name: /Map of the air/ })).toHaveAttribute(
+      "data-pin",
+      "Noida",
+    );
+    expect(within(card).getAllByText(/ km from Noida, /).length).toBeGreaterThan(0);
+    window.localStorage.removeItem("vaayora.location");
+  });
+
+  it("offers Show where I am for a saved home, using this device only", async () => {
+    familyStore.home = { label: "Pune", grid_cell: "185_738", lat: 18.55, lon: 73.85 };
+    const getCurrentPosition = vi.fn((ok: (p: GeolocationPosition) => void) =>
+      ok({ coords: { latitude: 18.5204, longitude: 73.8567 } } as GeolocationPosition),
+    );
+    vi.stubGlobal("navigator", { ...navigator, geolocation: { getCurrentPosition } });
+    const user = userEvent.setup();
+    renderApp("/", authState("signedIn"));
+    const card = await screen.findByRole("region", { name: "Air around you" });
+    expect(await within(card).findByText(/saved home area \(approximate\)/)).toBeVisible();
+    const map = within(card).getByRole("group", { name: /Map of the air/ });
+    expect(map).toHaveAttribute("data-pin", "");
+    await user.click(within(card).getByRole("button", { name: "Show where I am" }));
+    expect(map).toHaveAttribute("data-pin", "you");
+    expect(getCurrentPosition).toHaveBeenCalledTimes(1);
+    expect(within(card).queryByRole("button", { name: "Show where I am" })).toBeNull();
+    vi.unstubAllGlobals();
   });
 });
