@@ -31,10 +31,18 @@ cd frontend && npx vercel link --yes --project vaayora && cd ..
 python3 -I scripts/deploy/render.py env https://<vercel-domain>   # backend secrets + CORS origin
 python3 -I scripts/deploy/publish_secrets.py vercel https://vaayora-api.onrender.com
 python3 -I scripts/deploy/publish_secrets.py github https://vaayora-api.onrender.com
-cd frontend && npx vercel --prod && cd ..
+npx vercel api /v9/projects/vaayora -X PATCH -f rootDirectory=frontend   # build from frontend/
 python3 -I scripts/deploy/render.py status
 gh workflow run daily.yml                                   # one manual run of the daily job
 ```
+
+After this, both hosts deploy by themselves from GitHub:
+
+- every merge to `main` updates Render and Vercel production;
+- every pull request gets a Vercel preview.
+
+The preview has the same CSP but is not an allowed origin on the API, so live API calls from a
+preview are refused by CORS.
 
 If the API address is not `https://vaayora-api.onrender.com`, update `connect-src` in
 `frontend/vercel.json` to match it.
