@@ -22,6 +22,19 @@ test.describe("Guest journey", () => {
     await where.press("Enter");
     await expect(page.getByRole("region", { name: /Air now · Mumbai/ })).toBeVisible();
 
+    // Air around you: the summary in words, the 3D map, the time slider and a table.
+    const map = page.getByRole("region", { name: "Air around you" });
+    await map.scrollIntoViewIfNeeded();
+    await expect(map.getByText(/^Air looks worst to the north-east/).first()).toBeVisible();
+    await expect(map.getByRole("group", { name: /Map of the air around/ })).toBeVisible();
+    await map.getByRole("slider", { name: /Time/ }).focus();
+    await page.keyboard.press("End");
+    await expect(map.getByRole("button", { name: "Back to now" })).toBeVisible();
+    await map.getByRole("button", { name: "Flat" }).click();
+    await checkPage(page, "dashboard with the air map");
+    await map.getByRole("button", { name: "Table" }).click();
+    await expect(map.getByRole("table")).toBeVisible();
+
     // Forecast as a table.
     await page.getByRole("button", { name: "Table" }).first().click();
     await expect(page.getByRole("table").first()).toBeVisible();

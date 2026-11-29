@@ -3,6 +3,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { AdviceCard } from "../components/air/AdviceCard";
+import { AirMapCard } from "../components/air/AirMapCard";
 import { AqiHeroCard } from "../components/air/AqiHeroCard";
 import { ForecastSection } from "../components/air/ForecastSection";
 import { LocationSearchPill, type Day } from "../components/air/LocationSearchPill";
@@ -163,6 +164,8 @@ export default function Dashboard() {
         ) : (
           <ForecastSection forecast={forecast.data} day={day} />
         )}
+        {/* Below the plans and forecast: the map is extra detail, and heavy on slow phones. */}
+        {ready ? <AirMapCard location={location} place={place} /> : null}
         {current.data ? (
           <>
             <PollutantGrid

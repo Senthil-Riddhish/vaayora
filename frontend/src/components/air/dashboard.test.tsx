@@ -58,8 +58,11 @@ describe("public dashboard", () => {
   it("flags stale data and model estimates", async () => {
     useReading({ is_stale: true, source: "open_meteo", station_name: null });
     await openHome();
-    expect(screen.getByText("Data may be out of date")).toBeInTheDocument();
-    expect(screen.getByText("Estimate from the Open-Meteo air-quality model")).toBeInTheDocument();
+    const now = screen.getByRole("region", { name: /Air now/ });
+    expect(within(now).getByText("Data may be out of date")).toBeInTheDocument();
+    expect(
+      within(now).getByText("Estimate from the Open-Meteo air-quality model"),
+    ).toBeInTheDocument();
   });
 
   it("gives today's advice with the cleanest window, and switches to tomorrow", async () => {
@@ -84,14 +87,18 @@ describe("public dashboard", () => {
   it("shows the forecast as a chart, and as a table with all 72 hours", async () => {
     const user = userEvent.setup();
     await openHome();
-    expect(
-      await screen.findByRole("figure", { name: /Bar chart of the hourly AQI/ }),
-    ).toBeInTheDocument();
+    const chart = await screen.findByRole("figure", { name: /Bar chart of the hourly AQI/ });
+    // The air map card has its own Table button: work inside the forecast section.
+    const forecast = chart.closest("section");
+    if (!forecast) throw new Error("no forecast section");
     expect(
       screen.getByText(/Worst hour today: 360 \(Very poor\)\. Cleanest time/),
     ).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Table" }));
-    expect(screen.getByRole("button", { name: "Table" })).toHaveAttribute("aria-pressed", "true");
+    await user.click(within(forecast).getByRole("button", { name: "Table" }));
+    expect(within(forecast).getByRole("button", { name: "Table" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
     const table = screen.getByRole("table", { name: "Hourly AQI forecast" });
     expect(within(table).getAllByRole("row")).toHaveLength(73);
   });

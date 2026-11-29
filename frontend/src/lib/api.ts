@@ -11,6 +11,11 @@ export type Forecast = Schemas["Forecast"];
 export type HourlyAqi = Schemas["HourlyAqi"];
 export type DayOutlook = Schemas["DayOutlook"];
 export type TimeWindow = Schemas["TimeWindow"];
+export type AirMap = Schemas["AirMap"];
+export type MapCell = Schemas["MapCell"];
+export type MapStation = Schemas["MapStation"];
+export type MapWind = Schemas["MapWind"];
+export type Direction = NonNullable<MapCell["direction"]>;
 export type Place = Schemas["Place"];
 export type ReversePlace = Schemas["ReversePlace"];
 export type PollutantValue = Schemas["PollutantValue"];
@@ -75,6 +80,7 @@ const KNOWN_CODES = [
   "invalid_date",
   "reauth_required",
   "wrong_password", // client-side: re-entering the password failed
+  "outside_coverage",
 ] as const;
 export type ApiErrorCode = (typeof KNOWN_CODES)[number] | "network" | "generic";
 const KNOWN = new Set<string>(KNOWN_CODES);
@@ -154,6 +160,9 @@ export const api = {
     request<AqiReading>("GET", "/aqi/current", { params: coords(lat, lon), signal }),
   forecast: (lat: number, lon: number, signal?: AbortSignal) =>
     request<Forecast>("GET", "/aqi/forecast", { params: coords(lat, lon), signal }),
+  /** The 5 x 5 block of ~11 km cells around a place, for the air map. */
+  airMap: (lat: number, lon: number, signal?: AbortSignal) =>
+    request<AirMap>("GET", "/aqi/map", { params: coords(lat, lon), signal }),
   searchPlaces: (q: string, lang: "en" | "hi", signal?: AbortSignal) =>
     request<Place[]>("GET", "/geo/search", { params: { q, lang }, signal }),
   reversePlace: (lat: number, lon: number, lang: "en" | "hi", signal?: AbortSignal) =>

@@ -98,6 +98,27 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/aqi/map": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Air Map
+     * @description The air around a place for the map: a 5 x 5 block of ~11 km cells with the hourly AQI
+     *     estimate (next 72 h), the worst and cleanest cell each hour, the wind and nearby monitors.
+     */
+    get: operations["air_map_aqi_map_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/me": {
     parameters: {
       query?: never;
@@ -428,6 +449,69 @@ export interface components {
       local_date: string;
       /** Co2 Kg */
       co2_kg: number;
+    };
+    /** AirMap */
+    AirMap: {
+      /** Center Cell */
+      center_cell: string;
+      /** Center Index */
+      center_index: number;
+      /** Timezone */
+      timezone: string;
+      /** Utc Offset Seconds */
+      utc_offset_seconds: number;
+      /** Times */
+      times: string[];
+      /** Cells */
+      cells: components["schemas"]["MapCell"][];
+      /**
+       * Summaries
+       * @description One per entry of `times`
+       */
+      summaries: components["schemas"]["MapHourSummary"][];
+      /**
+       * Wind
+       * @description Centre cell, one per entry of `times`
+       */
+      wind: components["schemas"]["MapWind"][];
+      /** Stations */
+      stations: components["schemas"]["MapStation"][];
+      /**
+       * Stations Available
+       * @description False when the station service failed
+       */
+      stations_available: boolean;
+      /**
+       * Model Detail Km
+       * @description The air model's grid (CAMS global, ~0.4°): squares share values
+       * @default 44
+       */
+      model_detail_km: number;
+      /**
+       * Source
+       * @default open_meteo
+       * @enum {string}
+       */
+      source: "openaq" | "open_meteo";
+      /**
+       * Method
+       * @default hourly_estimate
+       * @constant
+       */
+      method: "hourly_estimate";
+      /**
+       * Station Source
+       * @default openaq
+       * @constant
+       */
+      station_source: "openaq";
+      /**
+       * Fetched At
+       * Format: date-time
+       */
+      fetched_at: string;
+      /** Is Stale */
+      is_stale: boolean;
     };
     /**
      * AqiReading
@@ -852,6 +936,11 @@ export interface components {
       wind_kmh: number | null;
       /** Boundary Layer M */
       boundary_layer_m: number | null;
+      /**
+       * Wind From Deg
+       * @description Direction the wind blows FROM (meteorological, 0 = north)
+       */
+      wind_from_deg?: number | null;
     };
     /** ImpactOption */
     ImpactOption: {
@@ -887,6 +976,124 @@ export interface components {
       actions: number;
       /** Tree Days */
       tree_days: number;
+    };
+    /**
+     * MapCell
+     * @description One ~11 km cell of the 5 x 5 block around the chosen place.
+     */
+    MapCell: {
+      /** Grid Cell */
+      grid_cell: string;
+      /**
+       * Lat
+       * @description Cell centre
+       */
+      lat: number;
+      /** Lon */
+      lon: number;
+      /**
+       * Bounds
+       * @description south, west, north, east
+       */
+      bounds: [number, number, number, number];
+      /**
+       * Row
+       * @description -2 south ... 2 north
+       */
+      row: number;
+      /**
+       * Col
+       * @description -2 west ... 2 east
+       */
+      col: number;
+      /**
+       * Direction
+       * @description From the chosen place; null for itself
+       */
+      direction: ("n" | "ne" | "e" | "se" | "s" | "sw" | "w" | "nw") | null;
+      /** Distance Km */
+      distance_km: number;
+      /**
+       * Aqi
+       * @description Hourly estimate, aligned with `AirMap.times`
+       */
+      aqi: (number | null)[];
+      /** Category */
+      category: (("good" | "satisfactory" | "moderate" | "poor" | "very_poor" | "severe") | null)[];
+    };
+    /**
+     * MapHourSummary
+     * @description Computed per hour by code: where the air is worst and cleanest in the block.
+     */
+    MapHourSummary: {
+      /**
+       * Worst
+       * @description Index into `cells`
+       */
+      worst: number | null;
+      /** Cleanest */
+      cleanest: number | null;
+      /**
+       * Same Category
+       * @description About the same everywhere: one category, or a spread under 15 AQI points
+       */
+      same_category: boolean;
+    };
+    /**
+     * MapStation
+     * @description A ground monitor's latest hourly PM2.5 (not an official AQI: that needs 24 h).
+     */
+    MapStation: {
+      /** Id */
+      id: number;
+      /** Name */
+      name: string;
+      /** Lat */
+      lat: number;
+      /** Lon */
+      lon: number;
+      /** Distance Km */
+      distance_km: number;
+      /** Direction */
+      direction: ("n" | "ne" | "e" | "se" | "s" | "sw" | "w" | "nw") | null;
+      /** Pm25 Ugm3 */
+      pm25_ugm3: number;
+      /**
+       * Observed At
+       * Format: date-time
+       */
+      observed_at: string;
+      /**
+       * Is Stale
+       * @description Older than 2 hours
+       */
+      is_stale: boolean;
+    };
+    /** MapWind */
+    MapWind: {
+      /**
+       * Time
+       * Format: date-time
+       */
+      time: string;
+      /** Speed Kmh */
+      speed_kmh: number | null;
+      /**
+       * From Deg
+       * @description Blows from (0 = north, 90 = east)
+       */
+      from_deg: number | null;
+      /**
+       * Towards
+       * @description Where it moves polluted air; null when calm
+       */
+      towards: ("n" | "ne" | "e" | "se" | "s" | "sw" | "w" | "nw") | null;
+      /**
+       * Calm
+       * @description Under 3 km/h: pollution tends to build up
+       * @default false
+       */
+      calm: boolean;
     };
     /** Me */
     Me: {
@@ -1744,6 +1951,40 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["Forecast"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  air_map_aqi_map_get: {
+    parameters: {
+      query: {
+        /** @description Latitude */
+        lat: number;
+        /** @description Longitude */
+        lon: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AirMap"];
         };
       };
       /** @description Validation Error */

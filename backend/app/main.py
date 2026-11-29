@@ -116,6 +116,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.settings = settings
     app.state.limiters = {
         "aqi": RateLimiter(limit=60, window_s=60),
+        "aqi_map": RateLimiter(limit=10, window_s=60),  # per IP; each new map is 25+ calls
         "geo": RateLimiter(limit=30, window_s=60),
         "calc": RateLimiter(limit=60, window_s=60),
         "chat_guest": RateLimiter(limit=10, window_s=3600),  # per IP
