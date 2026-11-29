@@ -72,7 +72,13 @@ export default function Login() {
     setBusy(false);
 
     if (error) {
-      setFormError(authErrorCode(error));
+      const code = authErrorCode(error);
+      if (mode === "signUp" && code === "userExists") {
+        // Same answer as a new sign-up: nobody can use this form to find out who has an account.
+        setNotice({ kind: "checkEmail", email: credentials.email });
+        return;
+      }
+      setFormError(code);
       return;
     }
     if (data.session) {

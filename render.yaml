@@ -1,0 +1,45 @@
+# Render Blueprint for Vaayora's backend (free web service). The service itself is created by
+# scripts/deploy/render.py with the same settings; this file documents them and lets anyone
+# recreate it with "New -> Blueprint". Secret values are never in this file (sync: false).
+services:
+  - type: web
+    name: vaayora-api
+    runtime: python
+    plan: free
+    region: singapore # closest free region to India
+    rootDir: backend
+    branch: main
+    autoDeploy: true
+    buildCommand: pip install -r requirements.txt
+    # No --forwarded-allow-ips='*': the app trusts exactly TRUSTED_PROXY_HOPS proxies itself.
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12"
+      - key: APP_ENV
+        value: production
+      - key: TRUSTED_PROXY_HOPS
+        value: "1"
+      - key: ALLOWED_ORIGINS
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: HEALTH_DATA_ENCRYPTION_KEY
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_ANON_KEY
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: OPENROUTER_API_KEY
+        sync: false
+      - key: OPENAQ_API_KEY
+        sync: false
+      - key: DAILY_JOB_TOKEN
+        sync: false

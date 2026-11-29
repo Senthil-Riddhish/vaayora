@@ -62,6 +62,8 @@ class Settings(BaseSettings):
     supabase_anon_key: SecretStr | None = None
     supabase_service_role_key: SecretStr | None = None
     database_url: SecretStr | None = None
+    # Token the daily GitHub Actions job sends to POST /internal/daily (unset: route is off).
+    daily_job_token: SecretStr | None = None
 
     @field_validator("allowed_origins", mode="before")
     @classmethod

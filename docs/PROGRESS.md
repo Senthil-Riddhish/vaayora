@@ -5,9 +5,9 @@ Phase details and exit criteria: `docs/WORKFLOW.md` §3.
 
 ## Status
 
-- **Current phase:** P7b air map on `feat/p7b-air-map` (P7 merged, PR #9)
-- **Side task done:** GPS place name ("Near <town>"), PR #5 merged
-- **Next task:** P7b reviews + fixes → your app check → OK → PR
+- **Current phase:** P10 launch on `feat/p10-launch`, live at https://vaayora.vercel.app
+  (API https://vaayora-api.onrender.com)
+- **Next task:** merge P10 and run the daily job once; then P8 RAG
 
 ## Phases
 
@@ -211,11 +211,21 @@ Phase details and exit criteria: `docs/WORKFLOW.md` §3.
         (model-honest summary, quotas and limits, India only, robustness, layout and wording)
   - [x] Tests: backend 587 (97 %), frontend 220, e2e 26 (map in the guest journey, local
         tile style, axe)
-  - [ ] Your check → OK → PR
-  - [ ] **You, Supabase dashboard:** Auth → turn on "Secure password change" and "Secure email change"
+  - [x] Your check → OK → PR #10, merged
+  - [x] "You are here" pin (exact GPS kept in memory only), distances from you, calmer search bar
 - [ ] **8. RAG** — WHO / CPCB / GRAP / mask & purifier guides
 - [ ] **9. Check-ins** (optional) — symptoms, trends
-- [ ] **10. Deploy** — Render + Vercel, daily snapshot workflow
+- [ ] **10. Deploy** (IMPLEMENTATION_PLAN §11h, runbook `docs/LAUNCH.md`), branch `feat/p10-launch`
+  - [x] Render free web service `vaayora-api` (Singapore); Vercel project `vaayora` with CSP and
+        security headers; secrets sent by `scripts/deploy/` (only names printed)
+  - [x] `POST /internal/daily` (job token, hidden otherwise) + GitHub Actions cron 08:00 IST
+  - [x] Sign-up no longer reveals whether an email already has an account
+  - [x] Live checks: `/health`, Delhi AQI with source + time, CORS, headers, deep links
+  - [x] Tests: backend 593 (97 %), frontend 225, e2e 26
+  - [ ] Merge → first daily-job run
+  - [ ] **You, Supabase:** Site URL, redirect URLs and email settings (LAUNCH.md §3); reset the
+        DB password; remove secrets from `~/.zshrc`
+  - [ ] Later: limited DB role `vaayora_app` (LAUNCH.md §5)
 
 ## Open items
 
